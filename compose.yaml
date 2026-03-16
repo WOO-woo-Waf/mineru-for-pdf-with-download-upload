@@ -1,0 +1,75 @@
+services:
+  mineru-gpu-callback-service:
+    image: ${MINERU_IMAGE_NAME:-mineru-gpu-callback-service}:${MINERU_VERSION:-v0.1.2}
+    container_name: ${MINERU_CONTAINER_BASENAME:-mineru-gpu-callback-service}-${MINERU_VERSION:-v0.1.2}
+    restart: unless-stopped
+
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.10-slim-bookworm}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}
+        MINERU_EXTRAS: ${MINERU_EXTRAS:-pipeline}
+        MINERU_MODEL_TYPE: ${MINERU_MODEL_TYPE:-pipeline}
+        ENABLE_CUDA_TORCH: ${ENABLE_CUDA_TORCH:-1}
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cu124}
+        DOWNLOAD_MODELS_AT_BUILD: ${DOWNLOAD_MODELS_AT_BUILD:-0}
+
+    gpus: all
+    ports:
+      - ${SERVICE_PORT:-18080}:18080
+
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      GPU_ID: ${GPU_ID:-0}
+      NVIDIA_VISIBLE_DEVICES: ${GPU_ID:-0}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+
+      MINERU_MODEL_SOURCE: local
+      MINERU_DEVICE_MODE: cuda
+      MINERU_DEVICE: cuda
+      MINERU_VRAM_GB: ${MINERU_VRAM_GB:-16}
+      MINERU_MIN_BATCH_INFERENCE_SIZE: ${MINERU_MIN_BATCH_INFERENCE_SIZE:-128}
+      MINERU_DEFAULT_LANG: ${MINERU_DEFAULT_LANG:-ch}
+      MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE:-true}
+      MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE:-true}
+      PRELOAD_MODELS_ON_START: ${PRELOAD_MODELS_ON_START:-true}
+      MINERU_TOOLS_CONFIG_JSON: /root/mineru.json
+      PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF:-max_split_size_mb:256}
+
+      STORAGE_TYPE: ${STORAGE_TYPE:-aliyun-oss}
+      STORAGE_TENANT_ID: ${STORAGE_TENANT_ID:-0}
+      STORAGE_USER_ID: ${STORAGE_USER_ID:-}
+
+      ALIYUN_OSS_ENDPOINT: ${ALIYUN_OSS_ENDPOINT:-}
+      ALIYUN_OSS_INTERNAL_ENDPOINT: ${ALIYUN_OSS_INTERNAL_ENDPOINT:-}
+      ALIYUN_OSS_BUCKET_NAME: ${ALIYUN_OSS_BUCKET_NAME:-}
+      ALIYUN_OSS_ACCESS_KEY_ID: ${ALIYUN_OSS_ACCESS_KEY_ID:-}
+      ALIYUN_OSS_ACCESS_KEY_SECRET: ${ALIYUN_OSS_ACCESS_KEY_SECRET:-}
+      ALIYUN_OSS_REGION: ${ALIYUN_OSS_REGION:-cn-beijing}
+      ALIYUN_OSS_TENANT_PATH_PREFIX: ${ALIYUN_OSS_TENANT_PATH_PREFIX:-tenant/}
+      ALIYUN_OSS_SIGNED_URL_EXPIRE: ${ALIYUN_OSS_SIGNED_URL_EXPIRE:-86400}
+
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+      MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_TENANT_PATH_PREFIX: ${MINIO_TENANT_PATH_PREFIX:-tenant/}
+      MINIO_SECURE: ${MINIO_SECURE:-false}
+      MINIO_PRESIGNED_URL_EXPIRATION: ${MINIO_PRESIGNED_URL_EXPIRATION:-3600}
+
+      CALLBACK_TIMEOUT_SECONDS: ${CALLBACK_TIMEOUT_SECONDS:-10}
+      CALLBACK_RETRIES: ${CALLBACK_RETRIES:-3}
+      DOWNLOAD_TIMEOUT_SECONDS: ${DOWNLOAD_TIMEOUT_SECONDS:-180}
+      JOB_WORK_ROOT: /work/jobs
+
+    volumes:
+      - ./service:/opt/app/service
+      - ${MINERU_JOB_WORK_DIR:-./temp/jobs}:/work/jobs
+      - ${MINERU_HOST_MODELS_DIR:-./models}:/models:ro
+
+    cpus: ${HOST_CPUS_LIMIT:-16}
+    mem_limit: ${HOST_MEM_LIMIT:-128g}
+    shm_size: ${SHM_SIZE:-16g}
