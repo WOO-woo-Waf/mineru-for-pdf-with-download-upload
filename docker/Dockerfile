@@ -79,7 +79,7 @@ RUN set -eux; \
     -i "${PIP_INDEX_URL}" \
     --extra-index-url "${TORCH_INDEX_URL}" \
     --trusted-host mirrors.aliyun.com; \
-  python -m pip install "transformers==4.49.0" fastapi "uvicorn[standard]" requests oss2 minio loguru \
+  python -m pip install fastapi "uvicorn[standard]" requests oss2 minio loguru \
     -i "${PIP_INDEX_URL}" \
     --trusted-host mirrors.aliyun.com; \
   find /usr/local/lib/python3.10 -name "*.pyc" -delete 2>/dev/null || true; \

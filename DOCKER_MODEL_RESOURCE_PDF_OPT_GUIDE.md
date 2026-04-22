@@ -25,7 +25,7 @@
 2. 选择 `BASE_IMAGE`（脚本支持多候选自动回退）
 3. 按 `docker/Dockerfile` 构建镜像
 4. 安装系统依赖（字体、图形库等）
-5. 安装 Python 依赖（mineru、transformers、fastapi、uvicorn、oss2 等）
+5. 安装 Python 依赖（mineru、fastapi、uvicorn、oss2 等）
 6. 可选安装 CUDA 版 torch（`ENABLE_CUDA_TORCH=1`）
 7. 可选下载模型（`DOWNLOAD_MODELS_AT_BUILD=1` 时）
 8. 生成运行目录并设置启动命令
@@ -51,7 +51,7 @@
 2. apt 软件包（字体、libgl、glib、xrender 等）
 3. pip 包：
    - `mineru[pipeline]`
-   - `transformers==4.49.0`
+   - `transformers` 由 `mineru[pipeline]` 依赖自动安装
    - `fastapi`、`uvicorn[standard]`、`requests`、`oss2`、`loguru`
    - 可选：`torch torchvision torchaudio`
 4. 模型文件（仅当 `DOWNLOAD_MODELS_AT_BUILD=1`）：
