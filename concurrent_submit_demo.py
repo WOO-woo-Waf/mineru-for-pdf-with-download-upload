@@ -147,8 +147,7 @@ def main() -> int:
                     "status": status,
                     "elapsed_seconds": elapsed,
                     "error": detail.get("error"),
-                    "md_url": (detail.get("result") or {}).get("md_url"),
-                    "txt_url": (detail.get("result") or {}).get("txt_url"),
+                    "zip_url": (detail.get("result") or {}).get("zip_url"),
                 },
                 ensure_ascii=False,
             )

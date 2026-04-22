@@ -238,7 +238,7 @@ SHM_SIZE=16g
    - 表格识别（可选）
 5. 产出 markdown
 6. markdown 转 txt
-7. 上传 OSS（md/txt）
+7. 上传 OSS（原始解析产物 + TXT 打包 ZIP）
 8. 回调业务系统
 
 ### 5.2 如何增加并行处理能力

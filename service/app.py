@@ -8,6 +8,7 @@ import os
 import re
 import threading
 import uuid
+import zipfile
 from datetime import timedelta
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -189,7 +190,7 @@ def markdown_to_text(markdown: str) -> str:
     return text.strip() + "\n"
 
 
-app = FastAPI(title="MinerU GPU Callback Service", version="1.0.0")
+app = FastAPI(title="MinerU GPU Callback Service", version="0.1.3")
 
 _jobs: dict[str, JobStatus] = {}
 _jobs_lock = threading.Lock()
@@ -344,6 +345,31 @@ def _parse_pdf(pdf_path: Path, parse_root: Path, method: str, lang: str) -> Path
     return selected
 
 
+def _generate_txt_artifact(md_file: Path) -> Path:
+    txt_path = md_file.with_suffix(".txt")
+    txt = markdown_to_text(md_file.read_text(encoding="utf-8", errors="ignore"))
+    txt_path.write_text(txt, encoding="utf-8")
+    logger.info("txt generated: path={}, size={} bytes", txt_path, txt_path.stat().st_size)
+    return txt_path
+
+
+def _package_parse_artifacts(parse_root: Path, zip_path: Path) -> None:
+    files = sorted(path for path in parse_root.rglob("*") if path.is_file())
+    if not files:
+        raise RuntimeError("压缩失败：未找到解析产物")
+
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for file_path in files:
+            archive.write(file_path, arcname=file_path.relative_to(parse_root).as_posix())
+
+    logger.info(
+        "zip generated: path={}, size={} bytes, file_count={}",
+        zip_path,
+        zip_path.stat().st_size,
+        len(files),
+    )
+
+
 def _build_object_key(filename: str) -> str:
     storage_type = (_get_env("STORAGE_TYPE", default="aliyun-oss").strip() or "aliyun-oss").lower()
     tenant_id = _get_env("STORAGE_TENANT_ID", "OSS_TENANT_ID", default="0").strip() or "0"
@@ -403,47 +429,41 @@ def _process(job_id: str, req: ProcessRequest) -> None:
 
         lang = req.lang or os.getenv("MINERU_DEFAULT_LANG", "ch")
         md_file = _parse_pdf(input_pdf, parse_dir, req.method, lang)
+        txt_file = _generate_txt_artifact(md_file)
 
-        final_md = output_dir / f"{source_stem}.md"
-        final_md.write_text(md_file.read_text(encoding="utf-8", errors="ignore"), encoding="utf-8")
-        logger.info("md generated: path={}, size={} bytes", final_md, final_md.stat().st_size)
-
-        final_txt = output_dir / f"{source_stem}.txt"
-        txt = markdown_to_text(final_md.read_text(encoding="utf-8", errors="ignore"))
-        final_txt.write_text(txt, encoding="utf-8")
-        logger.info("txt generated: path={}, size={} bytes", final_txt, final_txt.stat().st_size)
+        final_zip = output_dir / f"{source_stem}.zip"
+        _package_parse_artifacts(parse_dir, final_zip)
 
         uploader = _build_uploader()
-        md_key = _build_object_key(final_md.name)
-        txt_key = _build_object_key(final_txt.name)
-        logger.info("storage upload begin: storage_type={}, md_path={}, md_key={}", uploader.storage_type, final_md, md_key)
-        md_meta = uploader.upload_file(final_md, md_key)
-        logger.info("storage upload success: md_storage_uri={}, md_url={}", md_meta["storage_uri"], md_meta["url"])
-        logger.info("storage upload begin: storage_type={}, txt_path={}, txt_key={}", uploader.storage_type, final_txt, txt_key)
-        txt_meta = uploader.upload_file(final_txt, txt_key)
-        logger.info("storage upload success: txt_storage_uri={}, txt_url={}", txt_meta["storage_uri"], txt_meta["url"])
+        zip_key = _build_object_key(final_zip.name)
+        logger.info(
+            "storage upload begin: storage_type={}, zip_path={}, zip_key={}, md_path={}, txt_path={}",
+            uploader.storage_type,
+            final_zip,
+            zip_key,
+            md_file,
+            txt_file,
+        )
+        zip_meta = uploader.upload_file(final_zip, zip_key)
+        logger.info("storage upload success: zip_storage_uri={}, zip_url={}", zip_meta["storage_uri"], zip_meta["url"])
 
         result = {
             "job_id": job_id,
             "request_id": req.request_id,
             "status": "succeeded",
             "storage_type": uploader.storage_type,
-            "md_url": md_meta["url"],
-            "txt_url": txt_meta["url"],
-            "md_storage_uri": md_meta["storage_uri"],
-            "txt_storage_uri": txt_meta["storage_uri"],
-            "md_oss_uri": md_meta["storage_uri"],
-            "txt_oss_uri": txt_meta["storage_uri"],
+            "zip_url": zip_meta["url"],
+            "zip_storage_uri": zip_meta["storage_uri"],
+            "zip_oss_uri": zip_meta["storage_uri"],
             "finished_at": now_iso(),
         }
 
         _update_job(job_id, status="succeeded", result=result, error=None)
         logger.info(
-            "job succeeded: job_id={}, request_id={}, md_url={}, txt_url={}, callback_url={}",
+            "job succeeded: job_id={}, request_id={}, zip_url={}, callback_url={}",
             job_id,
             req.request_id,
-            result["md_url"],
-            result["txt_url"],
+            result["zip_url"],
             req.callback_url,
         )
         _callback(req.callback_url, result)

@@ -8,12 +8,14 @@
 
 业务侧任务机制与接入建议见 [BUSINESS_TASK_MECHANISM_GUIDE.md](BUSINESS_TASK_MECHANISM_GUIDE.md)。
 
+Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_CONFIG_GUIDE.md)。
+
 ## 1. 目标与能力
 
 - 服务模式：常驻后端 API（FastAPI）
 - 输入参数：`file_url`（PDF 链接）+ `callback_url`
-- 处理流程：下载 PDF → MinerU 解析得到 md → md 转 txt → 上传到 OSS/MinIO → 回调
-- 回调结果：返回 `md_url`、`txt_url`（以及对应存储对象 URI）
+- 处理流程：下载 PDF → MinerU 解析得到原始产物 → 生成额外 TXT → 按原相对路径打包 ZIP → 上传到 OSS/MinIO → 回调
+- 回调结果：返回 `zip_url`（以及对应存储对象 URI）
 - 模型模式：单实例常驻，不重复加载
   - 进程内调用官方 `do_parse`
   - 启动时预热 `ModelSingleton`
@@ -34,6 +36,7 @@
 - `start_one_click.sh`：一键脚本（build/start/stop 分开）
 - `install_service.sh`：systemd 开机自启
 - `example_call.py`：调用示例代码（仅示例）
+- `extract_result_zip.py`：下载或解压结果 ZIP 的示例脚本
 
 ## 3. 服务器必要条件（确保可运行）
 
@@ -188,7 +191,7 @@ bash docker_stop.sh
 bash docker_start.sh
 ```
 
-如果你在当前机器上已经构建过 v0.1.2，这一步不会重新构建镜像，只是基于同一个镜像重新起容器。
+如果你在当前机器上已经构建过 v0.1.3，这一步不会重新构建镜像，只是基于同一个镜像重新起容器。
 
 ### 6.5 对象路径规则
 
@@ -260,34 +263,31 @@ bash docker_start.sh
   "request_id": "biz-001",
   "status": "succeeded",
   "storage_type": "aliyun-oss",
-  "md_url": "https://...",
-  "txt_url": "https://...",
-  "md_storage_uri": "oss://bucket/path/file.md",
-  "txt_storage_uri": "oss://bucket/path/file.txt",
-  "md_oss_uri": "oss://bucket/path/file.md",
-  "txt_oss_uri": "oss://bucket/path/file.txt",
+  "zip_url": "https://...",
+  "zip_storage_uri": "oss://bucket/path/file.zip",
+  "zip_oss_uri": "oss://bucket/path/file.zip",
   "finished_at": "..."
 }
 ```
 
 链接说明（你问的“有几种下载链接”）：
 
-- `md_url` / `txt_url`：当前存储后端生成的可下载签名 URL
-- `md_storage_uri` / `txt_storage_uri`：标准化后的对象标识。OSS 模式下为 `oss://...`，MinIO 模式下为 `s3://...`
-- `md_oss_uri` / `txt_oss_uri`：兼容旧字段，值等同于 `md_storage_uri` / `txt_storage_uri`
+- `zip_url`：当前存储后端生成的 ZIP 可下载签名 URL
+- `zip_storage_uri`：标准化后的对象标识。OSS 模式下为 `oss://...`，MinIO 模式下为 `s3://...`
+- `zip_oss_uri`：兼容旧字段，值等同于 `zip_storage_uri`
 
-所以是两类信息：
+所以现在是一个下载链接 + 一个对象标识：
 
-1. 可直接下载的签名 URL（给前端/浏览器最方便）
-2. 对象 URI（给系统内部二次处理/鉴权）
+1. `zip_url`：直接下载 ZIP
+2. `zip_storage_uri`：给系统内部二次处理/鉴权
 
 ### 7.6 回调 URL 的具体逻辑（详细讲解）
 
 `callback_url` 是“由调用方提供”的接收地址，流程如下：
 
 1. 调用方请求 `POST /v1/process`，提交 `file_url` 和 `callback_url`
-2. 服务异步执行任务（下载 PDF → 解析 md → 转 txt → 上传到当前选中的存储）
-3. 任务成功后，服务 `POST callback_url`，回传 `md_url/txt_url` 与对应对象 URI
+2. 服务异步执行任务（下载 PDF → 解析原始产物 → 生成 TXT → 保持相对路径打 ZIP → 上传到当前选中的存储）
+3. 任务成功后，服务 `POST callback_url`，回传 `zip_url` 与对应对象 URI
 4. 任务失败后，服务同样 `POST callback_url`，回传 `status=failed` 和错误信息
 5. 回调失败会重试，重试参数由 `.env` 中 `CALLBACK_RETRIES` 与 `CALLBACK_TIMEOUT_SECONDS` 控制
 
@@ -474,6 +474,22 @@ python3 example_call.py status \
   --job-id "<提交后返回的job_id>"
 ```
 
+结果 ZIP 下载与解压示例：
+
+```bash
+python3 extract_result_zip.py \
+  --zip-url "https://example.com/result.zip" \
+  --output-dir ./result_unpacked
+```
+
+若 ZIP 已在本地：
+
+```bash
+python3 extract_result_zip.py \
+  --zip-file ./result.zip \
+  --output-dir ./result_unpacked
+```
+
 ## 13. 使用时的具体方法（详细）
 
 1. 配置参数
@@ -491,8 +507,9 @@ python3 example_call.py status \
   - 调用 `POST /v1/process`
 6. 接收回调
   - 你的 `callback_url` 接口接收回调 JSON
-7. 下载结果
-  - 使用回调中的 `md_url` 与 `txt_url` 直接下载
+7. 下载并解压结果
+  - 使用回调中的 `zip_url` 直接下载
+  - 使用 `extract_result_zip.py` 或任意 ZIP 工具解压
 
 ## 15. 存储配置修改步骤与验证方法
 
@@ -514,10 +531,8 @@ python3 example_call.py status \
 看回调 payload：
 
 - `storage_type`
-- `md_storage_uri`
-- `txt_storage_uri`
-- `md_oss_uri`
-- `txt_oss_uri`
+- `zip_storage_uri`
+- `zip_oss_uri`
 
 确认其路径是否符合：
 
@@ -525,13 +540,14 @@ python3 example_call.py status \
 
 看下载是否正常：
 
-- 用 `md_url`、`txt_url` 直接浏览器或 `curl -L` 下载
+- 用 `zip_url` 直接浏览器或 `curl -L` 下载
+- 解压后确认原始解析产物与新增 TXT 的相对路径保持不变
 
 ## 14. 关于“是不是两套链接”的结论
 
-- 对于每个结果文件（md/txt），会返回两类字段：
-  - 下载链接：`md_url`、`txt_url`
-  - 对象标识：`md_storage_uri`、`txt_storage_uri`
-- 兼容旧字段：`md_oss_uri`、`txt_oss_uri`
+- 对于本版本结果，只返回一份 ZIP：
+  - 下载链接：`zip_url`
+  - 对象标识：`zip_storage_uri`
+- 兼容旧字段：`zip_oss_uri`
 - 真正用于下载的是 `*_url`
 - 真正推荐给后端系统做二次处理的是 `*_storage_uri`

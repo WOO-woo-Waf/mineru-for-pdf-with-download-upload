@@ -20,7 +20,7 @@
 3. 服务返回 `job_id` 与 `queued`
 4. 服务异步执行：下载 PDF → 解析 md → 转 txt → 上传 OSS
 5. 服务向 `callback_url` 回调结果（成功或失败）
-6. 调用方用回调中的 `md_url`、`txt_url` 下载结果
+6. 调用方用回调中的 `zip_url` 下载 ZIP，再解压获取全部产物
 
 ### 1.2 参数配置要求
 
@@ -69,7 +69,7 @@ curl -X POST "http://<服务IP>:<端口>/v1/process" \
 
 服务在以下两种情况下触发回调：
 
-- 成功：任务完成，OSS 上传成功，生成 `md_url/txt_url`
+- 成功：任务完成，OSS 上传成功，生成 `zip_url`
 - 失败：任一步骤异常（下载失败、解析失败、上传失败等）
 
 ### 2.2 回调数据格式
@@ -81,10 +81,9 @@ curl -X POST "http://<服务IP>:<端口>/v1/process" \
   "job_id": "...",
   "request_id": "biz-20260226-001",
   "status": "succeeded",
-  "md_url": "https://...",
-  "txt_url": "https://...",
-  "md_oss_uri": "oss://bucket/...",
-  "txt_oss_uri": "oss://bucket/...",
+  "zip_url": "https://...",
+  "zip_storage_uri": "oss://bucket/...",
+  "zip_oss_uri": "oss://bucket/...",
   "finished_at": "2026-02-26T12:34:56+00:00"
 }
 ```
@@ -125,9 +124,14 @@ curl -X POST "http://<服务IP>:<端口>/v1/process" \
 
 1. 下载 PDF 到任务工作目录
 2. 调用 MinerU 官方 `do_parse`，产出 Markdown
-3. Markdown 转 TXT（规则化清洗）
-4. 上传 md/txt 到 OSS
-5. 回调下载链接与对象标识
+3. Markdown 转 TXT（规则化清洗，并写回解析目录）
+4. 将原始解析产物和 TXT 打包成 ZIP 后上传
+5. 回调 ZIP 下载链接与对象标识
+
+说明：
+- ZIP 内保留所有产物的相对路径
+- 解压后可直接拿到原始解析产物和新增 TXT
+- 仓库内可使用 `extract_result_zip.py` 作为下载/解压示例
 
 模型策略：
 
@@ -182,7 +186,7 @@ curl -X POST "http://<服务IP>:<端口>/v1/process" \
 
 1. 校验基础字段：`job_id`、`status`
 2. 校验幂等：按 `job_id` 去重
-3. 成功分支：读取 `md_url/txt_url` 下载或转存
+3. 成功分支：读取 `zip_url` 下载 ZIP，解压后再转存
 4. 失败分支：记录 `error` 并触发告警
 5. 回调接口应快速返回 200，避免阻塞上游重试
 
@@ -223,9 +227,8 @@ async def callback_mineru(request: Request):
     status = payload.get("status")
 
     if status == "succeeded":
-        md_url = payload.get("md_url")
-        txt_url = payload.get("txt_url")
-        # TODO: 下载/转存/入库
+        zip_url = payload.get("zip_url")
+        # TODO: 下载 ZIP、解压、转存/入库
     else:
         err = payload.get("error")
         # TODO: 告警与重试
@@ -251,7 +254,7 @@ curl "http://58.241.42.205:11451/v1/jobs/<job_id>"
 - 回调服务未监听
 - 回调接口返回非 2xx，触发重试后仍失败
 
-### Q2：`md_url/txt_url` 和 `md_oss_uri/txt_oss_uri` 有什么区别？
+### Q2：`zip_url` 和 `zip_storage_uri/zip_oss_uri` 有什么区别？
 
-- `*_url`：可直接下载（签名 HTTP 链接）
-- `*_oss_uri`：对象标识（给后端 SDK 使用）
+- `zip_url`：可直接下载 ZIP（签名 HTTP 链接）
+- `zip_storage_uri` / `zip_oss_uri`：对象标识（给后端 SDK 使用）

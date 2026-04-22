@@ -10,10 +10,10 @@ if [[ -f "$ENV_FILE" ]]; then
   set +a
 fi
 
-LOCAL_IMAGE="${MINERU_GPU_IMAGE_NAME:-${MINERU_IMAGE_NAME:-mineru-gpu-callback-service}:${MINERU_VERSION:-v0.1.2}}"
+LOCAL_IMAGE="${MINERU_GPU_IMAGE_NAME:-${MINERU_IMAGE_NAME:-mineru-gpu-callback-service}:${MINERU_VERSION:-v0.1.3}}"
 NAMESPACE="${DOCKERHUB_NAMESPACE:-}"
 REPO="${DOCKERHUB_REPO:-${MINERU_IMAGE_NAME:-mineru-gpu-callback-service}}"
-TAG="${DOCKERHUB_TAG:-${MINERU_VERSION:-v0.1.2}}"
+TAG="${DOCKERHUB_TAG:-${MINERU_VERSION:-v0.1.3}}"
 
 if [[ -z "$NAMESPACE" ]]; then
   echo "[ERROR] 请先设置 DOCKERHUB_NAMESPACE（Docker Hub 用户名或组织名）。" >&2

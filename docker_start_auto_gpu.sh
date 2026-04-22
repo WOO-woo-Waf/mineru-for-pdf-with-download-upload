@@ -27,7 +27,7 @@ BASE_PORT="${SERVICE_PORT:-18080}"
 MIN_FREE_MEM_MB="${MIN_FREE_MEM_MB:-10000}"
 MAX_GPU_UTIL="${MAX_GPU_UTIL:-30}"
 PROJECT_PREFIX="${PROJECT_PREFIX:-mineru-gpu}"
-CONTAINER_BASENAME="${MINERU_GPU_CONTAINER_BASENAME:-${MINERU_CONTAINER_BASENAME:-mineru-gpu-callback-service}-${MINERU_VERSION:-v0.1.2}}"
+CONTAINER_BASENAME="${MINERU_GPU_CONTAINER_BASENAME:-${MINERU_CONTAINER_BASENAME:-mineru-gpu-callback-service}-${MINERU_VERSION:-v0.1.3}}"
 
 # 获取 GPU 列表: index,total,used,util
 mapfile -t GPU_LINES < <(nvidia-smi --query-gpu=index,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits)

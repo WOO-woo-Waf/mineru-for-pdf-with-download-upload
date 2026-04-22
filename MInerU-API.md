@@ -98,8 +98,8 @@ flowchart TD
 		C --> D[后台任务启动: running]
 		D --> E[下载 PDF]
 		E --> F[MinerU 解析为 Markdown]
-		F --> G[Markdown 转 TXT]
-		G --> H[上传 md/txt 到 OSS]
+		F --> G[Markdown 转 TXT 并写回解析目录]
+		G --> H[将原始解析产物和 TXT 打包为 ZIP 后上传]
 		H --> I[更新 job: succeeded]
 		I --> J[回调 callback_url(成功载荷)]
 
@@ -132,9 +132,10 @@ flowchart TD
 - 将 Markdown 转换为纯文本 TXT：去代码块、链接格式、列表标记、HTML 标签并做实体反转义。
 
 6. OSS 上传
-- 分别上传 md 与 txt，返回：
-	- 可下载签名链接：`md_url`、`txt_url`
-	- 对象标识：`md_oss_uri`、`txt_oss_uri`
+- 将整个解析目录（包含原始解析产物和新增 TXT）打成一个 ZIP 上传，返回：
+	- 可下载签名链接：`zip_url`
+	- 对象标识：`zip_oss_uri`
+- ZIP 内保留解析产物相对路径；解压后可直接拿到原始产物和新增 TXT
 
 7. 回调通知
 - 成功与失败都会回调。
@@ -175,10 +176,9 @@ flowchart TD
 	"job_id": "83499519-980e-499d-b299-aba3a43cca81",
 	"request_id": "biz-20260312-001",
 	"status": "succeeded",
-	"md_url": "https://xxx.oss-cn-xxx.aliyuncs.com/...signed...",
-	"txt_url": "https://xxx.oss-cn-xxx.aliyuncs.com/...signed...",
-	"md_oss_uri": "oss://your-bucket/tenant/0/2026-03//demo_xxx.md",
-	"txt_oss_uri": "oss://your-bucket/tenant/0/2026-03//demo_xxx.txt",
+	"zip_url": "https://xxx.oss-cn-xxx.aliyuncs.com/...signed...",
+	"zip_storage_uri": "oss://your-bucket/tenant/0/2026-03//demo_xxx.zip",
+	"zip_oss_uri": "oss://your-bucket/tenant/0/2026-03//demo_xxx.zip",
 	"finished_at": "2026-03-12T03:00:00+00:00"
 }
 ```
@@ -202,16 +202,15 @@ flowchart TD
 | `job_id` | `string` | 全部 | 任务唯一标识 |
 | `request_id` | `string \| null` | 全部 | 调用方透传业务标识 |
 | `status` | `string` | 全部 | `succeeded` 或 `failed` |
-| `md_url` | `string` | 成功 | md 文件签名下载 URL |
-| `txt_url` | `string` | 成功 | txt 文件签名下载 URL |
-| `md_oss_uri` | `string` | 成功 | md 对象 URI |
-| `txt_oss_uri` | `string` | 成功 | txt 对象 URI |
+| `zip_url` | `string` | 成功 | 结果 ZIP 文件签名下载 URL |
+| `zip_storage_uri` | `string` | 成功 | ZIP 对象 URI |
+| `zip_oss_uri` | `string` | 成功 | 兼容旧命名的 ZIP 对象 URI |
 | `error` | `string` | 失败 | 失败原因文本 |
 | `finished_at` | `string` | 全部 | 完成时间，ISO 8601（UTC） |
 
 ### 4.5 中文文件名与签名 URL 兼容性说明（重点）
 
-在部分 OSS 场景下，如果对象 key 包含中文，`md_url/txt_url` 可能出现“验签错误/指纹验证错误”（典型是 URL 编码形态与签名时不一致）。
+在部分 OSS 场景下，如果对象 key 包含中文，`zip_url` 可能出现“验签错误/指纹验证错误”（典型是 URL 编码形态与签名时不一致）。
 
 原因：
 - OSS 验签对请求 path 是“字节级一致”校验，不是“语义一致”校验。
@@ -219,21 +218,21 @@ flowchart TD
 - 因此，看起来是同一个对象路径，若编码形态不同，仍可能验签失败。
 
 已验证的现象：
-- `md_url` 的 path 可能是编码形态（例如包含 `%2F`、中文百分号编码）。
-- 同一对象的直链（`oss_md`/`oss_txt`）是普通 path 形态（`/tenant/0/.../中文文件名.md`）。
-- 直接使用 `md_url` 可能失败，但将“直链 path + md_url 查询串（签名参数）”组合后可成功下载。
+- `zip_url` 的 path 可能是编码形态（例如包含 `%2F`、中文百分号编码）。
+- 同一对象的直链（`zip_oss_uri` 对应 path）是普通 path 形态（`/tenant/0/.../中文文件名.zip`）。
+- 直接使用 `zip_url` 可能失败，但将“直链 path + zip_url 查询串（签名参数）”组合后可成功下载。
 
 示例（简化说明）：
-1. 对象真实 key：`tenant/0/2026-03//诉讼材料_abc.md`
-2. 回调返回的 `md_url`（示意）：
-	- `https://bucket.oss-cn-beijing.aliyuncs.com/tenant%2F0%2F2026-03%2F%2F%E8%AF%89%E8%AE%BC%E6%9D%90%E6%96%99_abc.md?OSSAccessKeyId=...&Expires=...&Signature=...`
+1. 对象真实 key：`tenant/0/2026-03//诉讼材料_abc.zip`
+2. 回调返回的 `zip_url`（示意）：
+	- `https://bucket.oss-cn-beijing.aliyuncs.com/tenant%2F0%2F2026-03%2F%2F%E8%AF%89%E8%AE%BC%E6%9D%90%E6%96%99_abc.zip?OSSAccessKeyId=...&Expires=...&Signature=...`
 3. 对应稳定对象路径（示意）：
-	- `/tenant/0/2026-03//诉讼材料_abc.md`
+	- `/tenant/0/2026-03//诉讼材料_abc.zip`
 4. 直接请求第 2 条 URL 可能失败；将第 3 条 path 与第 2 条 query 重新组合后可成功。
 
 推荐应急处理（下载侧）：
-1. 取 `md_url`（或 `txt_url`）中的查询参数：`OSSAccessKeyId`、`Expires`、`Signature` 等。
-2. 取对象直链 path（例如 `oss_md`/`oss_txt` 的 path）。
+1. 取 `zip_url` 中的查询参数：`OSSAccessKeyId`、`Expires`、`Signature` 等。
+2. 取对象直链 path（例如 `zip_oss_uri` 对应的 path）。
 3. 使用 `对象直链基础地址 + path + 原签名查询串` 重新拼接下载 URL。
 
 重组示意：
@@ -262,10 +261,9 @@ async def mineru_callback(request: Request):
 		# 1) 幂等处理：job_id 去重
 		# 2) 业务分流：成功处理下载链接，失败记录告警
 		if status == "succeeded":
-				md_url = payload.get("md_url")
-				txt_url = payload.get("txt_url")
-				# TODO: 下载或转存
-				_ = (md_url, txt_url)
+				zip_url = payload.get("zip_url")
+				# TODO: 下载 ZIP、解压并转存
+				_ = zip_url
 		else:
 				error = payload.get("error")
 				# TODO: 记录错误并触发补偿
@@ -316,6 +314,14 @@ r = requests.post(f"{base}/v1/process", json=payload, timeout=20)
 print(r.status_code, r.json())
 ```
 
+ZIP 解压示例：
+
+```bash
+python3 extract_result_zip.py \
+  --zip-url "https://example.com/result.zip" \
+  --output-dir ./result_unpacked
+```
+
 ### 5.2 常见问题解答（FAQ）
 
 Q1：为什么返回 `queued`，但长时间没有结果？
@@ -331,7 +337,7 @@ Q3：`method` 该如何选？
 - 文字层较好可尝试 `txt`。
 - 扫描件或图片型 PDF 可尝试 `ocr`。
 
-Q4：为什么 `md_url` 报验签错误，但改成 `oss_md` 的 path 再带上签名参数就能下载？
+Q4：为什么 `zip_url` 报验签错误，但改成对象 path 再带上签名参数就能下载？
 - 见 4.5 节“中文文件名与签名 URL 兼容性说明（重点）”。
 - 关键点是 OSS 对 path 做字节级验签，编码形态不一致会导致签名不匹配。
 - 临时处理是“稳定对象 path + 原签名 query 重组”，长期应统一 ASCII key 并避免双斜杠路径。
@@ -378,7 +384,7 @@ Q4：为什么 `md_url` 报验签错误，但改成 `oss_md` 的 path 再带上�
 - 校验 `job_id`、`status` 是否存在。
 - 校验状态值仅接受 `succeeded/failed`。
 - 对 `job_id` 做幂等（重复回调不重复处理）。
-- 成功场景校验 `md_url/txt_url` 非空。
+- 成功场景校验 `zip_url` 非空。
 - 失败场景校验 `error` 非空并记录。
 
 ## 7. 对接建议
@@ -401,6 +407,15 @@ curl --location --request POST 'http://mineru.delivery.maas.com.cn/v1/process' \
 
 
 curl --location --request get 'http://mineru.delivery.maas.com.cn/healthz' \
+--header 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJ0ZW5hbnRfaWQiOjAsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJzdWIiOiJ6bSIsImlhdCI6MTc3MjUyMjk3MiwiZXhwIjoxNzcyNTIzMjcyfQ.UwKMS-8gRpFw0WxQT25lOZmBlvffE44AJGmDUhQZMBk' \
+--header 'Content-Type: application/json' \
+--data-raw '{
+    "file_url":"https://fujian-public.oss-cn-beijing.aliyuncs.com/tenant/0/2026-03/null/结果通知书-1cafc172-b5c6-4d49-80dd-1fa2526f5d64.pdf",
+    "callback_url":"https://bz-ai-server-dev.maas.com.cn/fjreportapi/api/case-report/detail",
+    "request_id":"11223344"
+}'
+
+curl --location --request POST 'http://mineru.delivery.maas.com.cn/v1/process' \
 --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJ0ZW5hbnRfaWQiOjAsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJzdWIiOiJ6bSIsImlhdCI6MTc3MjUyMjk3MiwiZXhwIjoxNzcyNTIzMjcyfQ.UwKMS-8gRpFw0WxQT25lOZmBlvffE44AJGmDUhQZMBk' \
 --header 'Content-Type: application/json' \
 --data-raw '{

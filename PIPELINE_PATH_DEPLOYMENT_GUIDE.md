@@ -72,7 +72,7 @@ curl http://127.0.0.1:18080/healthz
 查看挂载是否正确：
 
 ```bash
-docker exec -it mineru-gpu-callback-service-v0.1.2 sh -lc 'ls -lah /models; ls -lah /models/pipeline'
+docker exec -it mineru-gpu-callback-service-v0.1.3 sh -lc 'ls -lah /models; ls -lah /models/pipeline'
 ```
 
 ---

@@ -7,6 +7,7 @@ import json
 import threading
 import time
 import uuid
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -14,25 +15,16 @@ from typing import Any
 import requests
 
 
-# =========================
-# 一键运行固定配置（按你当前环境写死）
-# =========================
+# 固定配置示例，按实际环境修改。
 SERVICE_BASE = "http://58.241.42.205:11451"
 LOCAL_PUBLIC_IP = "39.103.56.106"
 CALLBACK_PORT = 9000
-CALLBACK_URL = f"https://bz-ai-server-dev.maas.com.cn/fjreportapi/api/case-select/findCase"
-
-# md_url http://fujian-public.oss-cn-beijing.aliyuncs.com/tenant%2F0%2F2026-02%2F%2F%E5%88%91%E4%BA%8B%E7%94%B3%E8%AF%89%E4%B8%AD%E8%AF%B7%E4%B6-86632dfb-7378-4471-ba5c-bb3765ef2a13_1fa87aad-527f-4d62-b17c-29a381a99b78.md?OSSAccessKeyId=LTAI4G4tWWpJ364vp4wzdcGg&Expires=1772180981&Signature=J5%2Bjea3REC%2FhwV2WM9MsTSkW5Ss%3D
-# oss_md http://fujian-public.oss-cn-beijing.aliyuncs.com/tenant/0/2026-02/刑事申诉书-86632dfb-7378-4471-ba5c-bb3765ef2a13_1fa87aad-527f-4d62-b17c-29a381a99b78.md
-# http://fujian-public.oss-cn-beijing.aliyuncs.com/tenant/0/2026-02//刑事申诉书-86632dfb-7378-4471-ba5c-bb3765ef2a13_1fa87aad-527f-4d62-b17c-29a381a99b78.md
-# 你可以改成任意可访问 PDF URL
+CALLBACK_URL = "https://bz-ai-server-dev.maas.com.cn/fjreportapi/api/case-select/findCase"
 PDF_URL = "https://server-zs.oss-cn-beijing.aliyuncs.com/tenant/0/2026-01/0/刑事申诉书-86632dfb-7378-4471-ba5c-bb3765ef2a13.pdf"
 
-# 是否自动下载 md/txt。你说“链接留着我自己调”，默认关闭。
+# 默认只打印回调里的 zip_url；如需自动下载并解压，改为 True。
 AUTO_DOWNLOAD = False
 OUT_DIR = "./e2e_downloads"
-
-# 等待回调超时时间（秒）
 WAIT_TIMEOUT_SECONDS = 900
 
 
@@ -113,6 +105,12 @@ def download_file(url: str, output_path: Path) -> None:
                     fp.write(chunk)
 
 
+def extract_zip(zip_path: Path, output_dir: Path) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path, "r") as archive:
+        archive.extractall(output_dir)
+
+
 def main() -> int:
     service_base = SERVICE_BASE.rstrip("/")
     callback_url = CALLBACK_URL
@@ -123,6 +121,8 @@ def main() -> int:
     print(f"回调服务已启动: {callback_url}")
     print(f"提交服务地址: {service_base}")
     print(f"PDF URL: {PDF_URL}")
+    if LOCAL_PUBLIC_IP:
+        print(f"本机公网 IP: {LOCAL_PUBLIC_IP}")
 
     try:
         submit_job(service_base, PDF_URL, callback_url, request_id)
@@ -138,26 +138,24 @@ def main() -> int:
         if payload.get("status") != "succeeded":
             raise RuntimeError(f"任务失败: {payload}")
 
-        md_url = payload.get("md_url")
-        txt_url = payload.get("txt_url")
-        if not md_url or not txt_url:
-            raise RuntimeError("回调缺少 md_url 或 txt_url")
+        zip_url = payload.get("zip_url")
+        if not zip_url:
+            raise RuntimeError("回调缺少 zip_url")
 
-        print("\n=== 结果链接（保留给你手动调）===")
-        print("md_url:", md_url)
-        print("txt_url:", txt_url)
+        print("\n=== 结果链接 ===")
+        print("zip_url:", zip_url)
 
         if AUTO_DOWNLOAD:
             out_dir = Path(OUT_DIR)
             ts = time.strftime("%Y%m%d-%H%M%S")
-            md_path = out_dir / f"result-{ts}.md"
-            txt_path = out_dir / f"result-{ts}.txt"
+            zip_path = out_dir / f"result-{ts}.zip"
+            extract_dir = out_dir / f"result-{ts}"
 
-            download_file(md_url, md_path)
-            download_file(txt_url, txt_path)
+            download_file(zip_url, zip_path)
+            extract_zip(zip_path, extract_dir)
 
-            print(f"下载完成: {md_path}")
-            print(f"下载完成: {txt_path}")
+            print(f"下载完成: {zip_path}")
+            print(f"解压完成: {extract_dir}")
         else:
             print("AUTO_DOWNLOAD=False，未自动下载文件。")
         return 0

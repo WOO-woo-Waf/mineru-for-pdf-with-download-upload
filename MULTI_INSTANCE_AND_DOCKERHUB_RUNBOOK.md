@@ -193,8 +193,8 @@ bash prepare_host_models.sh
 
 ```bash
 # 镜像与容器
-MINERU_GPU_IMAGE_NAME=mineru-gpu-callback-service:v0.1.2
-MINERU_GPU_CONTAINER_NAME=mineru-gpu-callback-service-v0.1.2
+MINERU_GPU_IMAGE_NAME=mineru-gpu-callback-service:v0.1.3
+MINERU_GPU_CONTAINER_NAME=mineru-gpu-callback-service-v0.1.3
 
 # 模型路径（绝对路径）
 MINERU_HOST_MODELS_DIR=/data/models/mineru
@@ -330,7 +330,7 @@ MINERU_HOST_MODELS_DIR=/data1/models/mineru
 DOWNLOAD_MODELS_AT_BUILD=0
 MINERU_MODEL_TYPE=pipeline
 
-MINERU_GPU_IMAGE_NAME=mineru-gpu-callback-service:v0.1.2
+MINERU_GPU_IMAGE_NAME=mineru-gpu-callback-service:v0.1.3
 
 DOCKERHUB_NAMESPACE=your_name
 DOCKERHUB_REPO=mineru-gpu-callback-service
@@ -393,8 +393,8 @@ bash docker_push.sh
 如果你不想用脚本，也可以手工执行：
 
 ```bash
-docker tag mineru-gpu-callback-service:v0.1.2 your_name/mineru-gpu-callback-service:v0.1.2
-docker push your_name/mineru-gpu-callback-service:v0.1.2
+docker tag mineru-gpu-callback-service:v0.1.3 your_name/mineru-gpu-callback-service:v0.1.3
+docker push your_name/mineru-gpu-callback-service:v0.1.3
 ```
 
 ## 10. Docker 会把东西下载到哪里

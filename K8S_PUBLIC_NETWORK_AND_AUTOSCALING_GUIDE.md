@@ -261,7 +261,7 @@ spec:
             value: "5"
       containers:
         - name: mineru
-          image: harbor-operation.maas.com.cn/zskj/delivery/common/server/mineru-gpu-callback-service:v0.1.2
+          image: harbor-operation.maas.com.cn/zskj/delivery/common/server/mineru-gpu-callback-service:v0.1.3
           imagePullPolicy: IfNotPresent
           env:
             - name: GPU_ID
@@ -364,7 +364,7 @@ spec:
         accelerator: nvidia-gpu
       containers:
         - name: mineru
-          image: harbor-operation.maas.com.cn/zskj/delivery/common/server/mineru-gpu-callback-service:v0.1.2
+          image: harbor-operation.maas.com.cn/zskj/delivery/common/server/mineru-gpu-callback-service:v0.1.3
           imagePullPolicy: IfNotPresent
           env:
             - name: GPU_ID
