@@ -404,7 +404,8 @@ curl --location --request POST 'http://mineru.delivery.maas.com.cn/v1/process' \
     "callback_url":"https://bz-ai-server-dev.maas.com.cn/fjreportapi/api/case-report/detail",
     "request_id":"11223344"
 }'
-
+ 
+  
 
 curl --location --request get 'http://mineru.delivery.maas.com.cn/healthz' \
 --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJ0ZW5hbnRfaWQiOjAsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJzdWIiOiJ6bSIsImlhdCI6MTc3MjUyMjk3MiwiZXhwIjoxNzcyNTIzMjcyfQ.UwKMS-8gRpFw0WxQT25lOZmBlvffE44AJGmDUhQZMBk' \
