@@ -6,7 +6,9 @@ from __future__ import annotations
 import html
 import os
 import re
+import subprocess
 import threading
+import time
 import uuid
 import zipfile
 from datetime import timedelta
@@ -20,10 +22,6 @@ import oss2
 import requests
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from loguru import logger
-from mineru.backend.pipeline.pipeline_analyze import ModelSingleton
-from mineru.cli.common import do_parse, read_fn
-from mineru.utils.config_reader import get_device
-from mineru.utils.model_utils import get_vram
 from pydantic import BaseModel, Field
 
 
@@ -190,7 +188,7 @@ def markdown_to_text(markdown: str) -> str:
     return text.strip() + "\n"
 
 
-app = FastAPI(title="MinerU GPU Callback Service", version="0.1.3")
+app = FastAPI(title="MinerU GPU Callback Service", version="0.2.0")
 
 _jobs: dict[str, JobStatus] = {}
 _jobs_lock = threading.Lock()
@@ -266,8 +264,9 @@ def _ensure_runtime_env() -> None:
     gpu_id = os.getenv("GPU_ID", "").strip()
     configured_mode = (os.getenv("MINERU_DEVICE_MODE") or "").strip()
     configured_device = (os.getenv("MINERU_DEVICE") or "").strip()
+    backend = _parse_backend()
 
-    if gpu_id:
+    if gpu_id and backend == "pipeline":
         target = f"cuda:{gpu_id}"
         if configured_mode in {"", "cuda"}:
             os.environ["MINERU_DEVICE_MODE"] = target
@@ -276,8 +275,8 @@ def _ensure_runtime_env() -> None:
             os.environ["MINERU_DEVICE"] = target
 
     if not configured_mode:
-        preferred = (os.getenv("MINERU_DEVICE") or "cuda").strip()
-        os.environ["MINERU_DEVICE_MODE"] = preferred if preferred else get_device()
+        preferred = (os.getenv("MINERU_DEVICE") or ("cpu" if backend.endswith("http-client") else "cuda")).strip()
+        os.environ["MINERU_DEVICE_MODE"] = preferred if preferred else "cpu"
 
     if os.getenv("MINERU_VIRTUAL_VRAM_SIZE") is None:
         configured = os.getenv("MINERU_VRAM_GB", "").strip()
@@ -285,11 +284,7 @@ def _ensure_runtime_env() -> None:
             os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = configured
         else:
             current_device = os.environ["MINERU_DEVICE_MODE"]
-            if current_device.startswith("cuda") or current_device.startswith("npu"):
-                detected = get_vram(current_device)
-                os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = str(round(detected) if detected else 16)
-            else:
-                os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = "1"
+            os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = "16" if current_device.startswith(("cuda", "npu")) else "1"
 
     if os.getenv("MINERU_MODEL_SOURCE") is None:
         os.environ["MINERU_MODEL_SOURCE"] = "local"
@@ -298,45 +293,132 @@ def _ensure_runtime_env() -> None:
         os.environ["STORAGE_TYPE"] = "aliyun-oss"
 
 
+def _parse_backend() -> str:
+    return (os.getenv("MINERU_PARSE_BACKEND", "hybrid-http-client").strip() or "hybrid-http-client").lower()
+
+
+def _backend_uses_openai_server(backend: str) -> bool:
+    return backend.endswith("http-client")
+
+
+def _openai_server_url() -> str:
+    return os.getenv("MINERU_OPENAI_SERVER_URL", "http://mineru-openai-server:30000").strip() or "http://mineru-openai-server:30000"
+
+
+def _probe_openai_server(timeout: int = 5) -> tuple[bool, str]:
+    base_url = _openai_server_url().rstrip("/")
+    errors: list[str] = []
+    for path in ("/v1/models", "/health", ""):
+        url = f"{base_url}{path}"
+        try:
+            resp = requests.get(url, timeout=timeout)
+            if 200 <= resp.status_code < 300:
+                return True, url
+            errors.append(f"{url} -> HTTP {resp.status_code}")
+        except Exception as exc:
+            errors.append(f"{url} -> {exc}")
+    return False, "; ".join(errors)
+
+
+def _wait_for_openai_server() -> None:
+    if not _backend_uses_openai_server(_parse_backend()):
+        return
+    if not _str_to_bool(os.getenv("PRELOAD_MODELS_ON_START", "true"), True):
+        return
+
+    timeout = int(os.getenv("MINERU_LOCAL_API_STARTUP_TIMEOUT_SECONDS", "300"))
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        ok, detail = _probe_openai_server(timeout=5)
+        if ok:
+            logger.info("openai server ready: {}", detail)
+            return
+        logger.info("waiting openai server: {}", detail)
+        time.sleep(5)
+    raise RuntimeError(f"等待 MinerU OpenAI sidecar 超时: {_openai_server_url()}")
+
+
 def _preload_models() -> None:
     if not _str_to_bool(os.getenv("PRELOAD_MODELS_ON_START", "true"), True):
         return
-    lang = os.getenv("MINERU_DEFAULT_LANG", "ch")
-    formula_enable = _str_to_bool(os.getenv("MINERU_FORMULA_ENABLE", "true"), True)
-    table_enable = _str_to_bool(os.getenv("MINERU_TABLE_ENABLE", "true"), True)
-    with _parse_lock:
-        ModelSingleton().get_model(lang=lang, formula_enable=formula_enable, table_enable=table_enable)
+    backend = _parse_backend()
+    if _backend_uses_openai_server(backend):
+        _wait_for_openai_server()
+        return
+    logger.info("skip explicit preload for backend={}; MinerU CLI will initialize lazily", backend)
+
+
+def _build_parse_env(lang: str) -> dict[str, str]:
+    env = os.environ.copy()
+    env["MINERU_MODEL_SOURCE"] = env.get("MINERU_MODEL_SOURCE", "local")
+    env["MINERU_FORMULA_ENABLE"] = "true" if _str_to_bool(os.getenv("MINERU_FORMULA_ENABLE", "true"), True) else "false"
+    env["MINERU_TABLE_ENABLE"] = "true" if _str_to_bool(os.getenv("MINERU_TABLE_ENABLE", "true"), True) else "false"
+    env["MINERU_DEFAULT_LANG"] = lang
+    if os.getenv("MINERU_VL_MODEL_NAME"):
+        env["MINERU_VL_MODEL_NAME"] = os.getenv("MINERU_VL_MODEL_NAME", "")
+    if os.getenv("MINERU_VL_API_KEY"):
+        env["MINERU_VL_API_KEY"] = os.getenv("MINERU_VL_API_KEY", "")
+    if os.getenv("MINERU_HYBRID_BATCH_RATIO"):
+        env["MINERU_HYBRID_BATCH_RATIO"] = os.getenv("MINERU_HYBRID_BATCH_RATIO", "")
+    if os.getenv("MINERU_HYBRID_FORCE_PIPELINE_ENABLE"):
+        env["MINERU_HYBRID_FORCE_PIPELINE_ENABLE"] = os.getenv("MINERU_HYBRID_FORCE_PIPELINE_ENABLE", "")
+    return env
 
 
 def _parse_pdf(pdf_path: Path, parse_root: Path, method: str, lang: str) -> Path:
+    backend = _parse_backend()
     formula_enable = _str_to_bool(os.getenv("MINERU_FORMULA_ENABLE", "true"), True)
     table_enable = _str_to_bool(os.getenv("MINERU_TABLE_ENABLE", "true"), True)
     logger.info(
-        "parse begin: input={}, parse_root={}, method={}, lang={}, formula_enable={}, table_enable={}",
+        "parse begin: input={}, parse_root={}, backend={}, method={}, lang={}, formula_enable={}, table_enable={}",
         pdf_path,
         parse_root,
+        backend,
         method,
         lang,
         formula_enable,
         table_enable,
     )
-    pdf_bytes = read_fn(pdf_path)
+
+    cmd = [
+        "mineru",
+        "-p",
+        str(pdf_path),
+        "-o",
+        str(parse_root),
+        "-b",
+        backend,
+        "-f",
+        "true" if formula_enable else "false",
+        "-t",
+        "true" if table_enable else "false",
+    ]
+
+    if backend == "pipeline" or backend.startswith("hybrid"):
+        cmd.extend(["-m", method, "-l", lang])
+    if _backend_uses_openai_server(backend):
+        cmd.extend(["-u", _openai_server_url()])
+
+    env = _build_parse_env(lang)
     with _parse_lock:
-        do_parse(
-            output_dir=str(parse_root),
-            pdf_file_names=[pdf_path.stem],
-            pdf_bytes_list=[pdf_bytes],
-            p_lang_list=[lang],
-            backend="pipeline",
-            parse_method=method,
-            formula_enable=formula_enable,
-            table_enable=table_enable,
-            f_dump_md=True,
-            f_dump_middle_json=False,
-            f_dump_model_output=False,
-            f_dump_orig_pdf=False,
-            f_dump_content_list=False,
+        completed = subprocess.run(
+            cmd,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            "MinerU 解析失败: "
+            f"exit={completed.returncode}, stdout_tail={completed.stdout[-2000:]}, stderr_tail={completed.stderr[-2000:]}"
+        )
+    if completed.stdout:
+        logger.info("mineru stdout tail: {}", completed.stdout[-2000:])
+    if completed.stderr:
+        logger.info("mineru stderr tail: {}", completed.stderr[-2000:])
+
     md_files = [p for p in parse_root.rglob("*") if p.is_file() and p.suffix.lower() in {".md", ".markdown"}]
     if not md_files:
         raise RuntimeError("解析完成但未找到 md 文件")
@@ -496,13 +578,17 @@ def _process(job_id: str, req: ProcessRequest) -> None:
 @app.on_event("startup")
 def startup_event() -> None:
     _ensure_runtime_env()
+    backend = _parse_backend()
     logger.info(
-        "runtime ready: gpu_id={}, device={}, raw_device={}, vram={}, source={}",
+        "runtime ready: gpu_id={}, device={}, raw_device={}, vram={}, source={}, backend={}, openai_server_url={}, vl_model={}",
         os.getenv("GPU_ID"),
         os.getenv("MINERU_DEVICE_MODE"),
         os.getenv("MINERU_DEVICE"),
         os.getenv("MINERU_VIRTUAL_VRAM_SIZE"),
         os.getenv("MINERU_MODEL_SOURCE"),
+        backend,
+        os.getenv("MINERU_OPENAI_SERVER_URL"),
+        os.getenv("MINERU_VL_MODEL_NAME"),
     )
     logger.info("model preload begin")
     _preload_models()
@@ -511,7 +597,12 @@ def startup_event() -> None:
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
-    return {"status": "ok", "time": now_iso()}
+    backend = _parse_backend()
+    if _backend_uses_openai_server(backend):
+        ok, detail = _probe_openai_server(timeout=3)
+        if not ok:
+            raise HTTPException(status_code=503, detail=f"openai sidecar not ready: {detail}")
+    return {"status": "ok", "time": now_iso(), "backend": backend}
 
 
 @app.post("/v1/process")

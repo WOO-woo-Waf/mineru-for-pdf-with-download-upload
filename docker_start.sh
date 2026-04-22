@@ -13,5 +13,5 @@ fi
 cd "$SCRIPT_DIR"
 docker compose -f compose.yaml up -d
 
-echo "GPU 服务已启动"
+echo "MinerU 服务已启动（业务回调服务 + OpenAI sidecar）"
 echo "健康检查: curl http://127.0.0.1:${SERVICE_PORT:-18080}/healthz"

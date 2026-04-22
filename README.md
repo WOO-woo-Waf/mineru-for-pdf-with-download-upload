@@ -16,10 +16,11 @@ Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_
 - 输入参数：`file_url`（PDF 链接）+ `callback_url`
 - 处理流程：下载 PDF → MinerU 解析得到原始产物 → 生成额外 TXT → 按原相对路径打包 ZIP → 上传到 OSS/MinIO → 回调
 - 回调结果：返回 `zip_url`（以及对应存储对象 URI）
-- 模型模式：单实例常驻，不重复加载
-  - 进程内调用官方 `do_parse`
-  - 启动时预热 `ModelSingleton`
-  - `uvicorn --workers 1`，确保单实例模型复用
+- 模型模式：业务服务 + 本地 `mineru-openai-server` sidecar
+  - 对外仍然只有当前 FastAPI 业务接口
+  - 默认解析后端为 `hybrid-http-client`
+  - VLM 模型默认使用 `OpenDataLab/MinerU2.5-Pro-2604-1.2B`
+  - 通过 `MINERU_PARSE_BACKEND=pipeline` 可回退到旧的本地 pipeline 模式
 
 ## 2. 目录文件
 
@@ -81,6 +82,8 @@ Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_
 
 - `DOWNLOAD_MODELS_AT_BUILD=0`（构建阶段不下载模型）
 - `MINERU_HOST_MODELS_DIR=./models`（宿主机模型目录，挂载到容器 `/models`）
+- `MINERU_MODEL_DOWNLOAD_SOURCE=modelscope`（国内默认从 ModelScope 下载）
+- `MINERU_VL_MODEL_NAME=OpenDataLab/MinerU2.5-Pro-2604-1.2B`
 
 如需下载到宿主机，执行：
 
@@ -92,8 +95,9 @@ bash prepare_host_models.sh
 
 - `DOWNLOAD_MODELS_AT_BUILD=1`
 
-- 国内场景默认走 ModelScope
-- 默认下载 `pipeline` 模型（可在 `.env` 里改 `MINERU_MODEL_TYPE`）
+- 国内场景默认走 ModelScope，也可以通过 `HF_ENDPOINT` 或离线拷贝切换到 Hugging Face 镜像
+- 默认同时准备 `/models/pipeline` 与 `/models/vlm`
+- `/models/vlm` 默认固定为 `MinerU2.5-Pro-2604-1.2B`
 
 ### 5.2 模型配置文件
 
@@ -323,6 +327,8 @@ cp .env.example .env
 
 - `GPU_ID`
 - `MINERU_VRAM_GB=16`
+- `MINERU_PARSE_BACKEND=hybrid-http-client`
+- `MINERU_VL_MODEL_NAME=OpenDataLab/MinerU2.5-Pro-2604-1.2B`
 - `OSS_ENDPOINT`
 - `OSS_BUCKET`
 - `OSS_ACCESS_KEY_ID`
@@ -343,6 +349,7 @@ bash docker_build.sh
 说明：
 
 - 默认不会在镜像构建阶段下载模型（镜像更小，构建更快）。
+- 镜像内会同时包含业务服务与 `mineru-openai-server` 的运行环境。
 - 构建脚本已内置 BASE_IMAGE 自动回退逻辑：
   - 先尝试 `.env` 的 `BASE_IMAGE`
   - 再尝试本机 `mineru-pipeline-cpu:latest`（若存在）
@@ -365,6 +372,17 @@ bash start_one_click.sh start
 
 ```bash
 curl http://127.0.0.1:18080/healthz
+```
+
+说明：
+
+- `healthz` 在 `hybrid-http-client` 模式下会额外检查本地 `mineru-openai-server` sidecar 是否已就绪。
+- 如需回退旧模式，可设置：
+
+```bash
+MINERU_PARSE_BACKEND=pipeline
+MINERU_DEVICE_MODE=cuda
+MINERU_DEVICE=cuda
 ```
 
 ### 第六步：本地电脑通过公网访问

@@ -11,13 +11,18 @@ ENV DEBIAN_FRONTEND=noninteractive \
   MINERU_DEVICE=cuda \
   MINERU_VRAM_GB=16 \
   MINERU_TOOLS_CONFIG_JSON=/root/mineru.json \
-  JOB_WORK_ROOT=/work/jobs
+  JOB_WORK_ROOT=/work/jobs \
+  MINERU_PARSE_BACKEND=hybrid-http-client \
+  MINERU_OPENAI_SERVER_URL=http://mineru-openai-server:30000 \
+  MINERU_VL_MODEL_NAME=OpenDataLab/MinerU2.5-Pro-2604-1.2B
 
 ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple
 ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 
-ARG MINERU_EXTRAS=pipeline
-ARG MINERU_MODEL_TYPE=pipeline
+ARG MINERU_EXTRAS=core,vllm,pipeline
+ARG MINERU_MODEL_TYPE=hybrid
+ARG MINERU_PIP_SPEC=mineru[core,vllm,pipeline]@git+https://github.com/opendatalab/MinerU.git@mineru-3.1.0-released
+ARG MINERU_MODEL_DOWNLOAD_SOURCE=modelscope
 ARG ENABLE_CUDA_TORCH=1
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu124
 ARG DOWNLOAD_MODELS_AT_BUILD=0
@@ -35,6 +40,7 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
+      git \
       tzdata \
       iputils-ping \
       telnet \
@@ -57,6 +63,7 @@ RUN set -eux; \
 WORKDIR /opt/app
 
 COPY docker/mineru.json /root/mineru.json
+COPY docker/download_models.py /opt/app/docker/download_models.py
 COPY service /opt/app/service
 
 # ---------------------------------------------------------------
@@ -75,11 +82,11 @@ RUN set -eux; \
     python -m pip install torch torchvision torchaudio \
       --index-url "${TORCH_INDEX_URL}"; \
   fi; \
-  python -m pip install "mineru[${MINERU_EXTRAS}]" \
+  python -m pip install "${MINERU_PIP_SPEC}" \
     -i "${PIP_INDEX_URL}" \
     --extra-index-url "${TORCH_INDEX_URL}" \
     --trusted-host mirrors.aliyun.com; \
-  python -m pip install "transformers==4.49.0" fastapi "uvicorn[standard]" requests oss2 minio loguru \
+  python -m pip install "transformers==4.49.0" huggingface_hub modelscope fastapi "uvicorn[standard]" requests oss2 minio loguru \
     -i "${PIP_INDEX_URL}" \
     --trusted-host mirrors.aliyun.com; \
   find /usr/local/lib/python3.10 -name "*.pyc" -delete 2>/dev/null || true; \
@@ -89,8 +96,11 @@ RUN mkdir -p /models /models/pipeline /models/vlm
 
 RUN set -eux; \
   if [ "${DOWNLOAD_MODELS_AT_BUILD}" = "1" ]; then \
-    export MINERU_MODEL_SOURCE=modelscope; \
-    mineru-models-download -s modelscope -m "${MINERU_MODEL_TYPE}"; \
+    export MINERU_MODEL_SOURCE="${MINERU_MODEL_DOWNLOAD_SOURCE}"; \
+    python /opt/app/docker/download_models.py \
+      --models-root /models \
+      --source "${MINERU_MODEL_DOWNLOAD_SOURCE}" \
+      --vl-model-name "${MINERU_VL_MODEL_NAME}"; \
     export MINERU_MODEL_SOURCE=local; \
   else \
     echo "Skip model download at build time; expect host mount at /models"; \

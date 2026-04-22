@@ -27,7 +27,7 @@ BASE_PORT="${SERVICE_PORT:-18080}"
 MIN_FREE_MEM_MB="${MIN_FREE_MEM_MB:-10000}"
 MAX_GPU_UTIL="${MAX_GPU_UTIL:-30}"
 PROJECT_PREFIX="${PROJECT_PREFIX:-mineru-gpu}"
-CONTAINER_BASENAME="${MINERU_GPU_CONTAINER_BASENAME:-${MINERU_CONTAINER_BASENAME:-mineru-gpu-callback-service}-${MINERU_VERSION:-v0.1.3}}"
+CONTAINER_BASENAME="${MINERU_GPU_CONTAINER_BASENAME:-${MINERU_CONTAINER_BASENAME:-mineru-gpu-callback-service}-${MINERU_VERSION:-v0.2.0}}"
 
 # 获取 GPU 列表: index,total,used,util
 mapfile -t GPU_LINES < <(nvidia-smi --query-gpu=index,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits)
@@ -73,11 +73,11 @@ for ((i=0; i<INSTANCE_COUNT; i++)); do
 
   GPU_ID="$gpu_id" \
   SERVICE_PORT="$port" \
-  MINERU_GPU_CONTAINER_NAME="$container_name" \
+  MINERU_CONTAINER_BASENAME="$container_name" \
   COMPOSE_PROJECT_NAME="$project" \
   docker compose -f compose.yaml up -d
 
 done
 
-echo "[DONE] 已启动 $INSTANCE_COUNT 个实例。"
-echo "[TIP] 查看实例: docker ps --format 'table {{.Names}}\t{{.Ports}}\t{{.Status}}' | grep ${CONTAINER_BASENAME}-g"
+echo "[DONE] 已启动 $INSTANCE_COUNT 组实例（每组包含回调服务和 openai sidecar）。"
+echo "[TIP] 查看实例: docker ps --format 'table {{.Names}}\t{{.Ports}}\t{{.Status}}' | grep ${CONTAINER_BASENAME}"
