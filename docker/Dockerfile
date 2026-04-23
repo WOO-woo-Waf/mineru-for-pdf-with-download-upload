@@ -56,9 +56,6 @@ RUN set -eux; \
 
 WORKDIR /opt/app
 
-COPY docker/mineru.json /root/mineru.json
-COPY service /opt/app/service
-
 # ---------------------------------------------------------------
 # Python 依赖安装 — 顺序关键，合并为单层避免冗余层累积
 #
@@ -97,6 +94,9 @@ RUN set -eux; \
   fi
 
 RUN mkdir -p /work/jobs /outputs /downloads
+
+COPY docker/mineru.json /root/mineru.json
+COPY service /opt/app/service
 
 EXPOSE 18080
 
