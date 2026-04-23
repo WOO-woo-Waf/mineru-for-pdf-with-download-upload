@@ -11,7 +11,7 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 cd "$SCRIPT_DIR"
-docker compose -f compose.yaml up -d
+docker compose -f compose.yaml up -d --no-build
 
 echo "GPU 服务已启动"
 echo "健康检查: curl http://127.0.0.1:${SERVICE_PORT:-18080}/healthz"

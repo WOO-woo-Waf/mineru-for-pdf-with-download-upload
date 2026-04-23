@@ -37,6 +37,10 @@ class ProcessRequest(BaseModel):
     request_id: str | None = Field(default=None, description="业务请求 ID")
     method: str = Field(default="auto", description="MinerU parse method: auto/txt/ocr")
     lang: str | None = Field(default=None, description="OCR 语言，默认 ch")
+    dump_middle_json: bool = Field(default=True, description="Whether to export middle json artifacts")
+    dump_model_output: bool = Field(default=True, description="Whether to export model output artifacts")
+    dump_orig_pdf: bool = Field(default=True, description="Whether to export original PDF artifact")
+    dump_content_list: bool = Field(default=True, description="Whether to export content list artifacts")
 
 
 class JobStatus(BaseModel):
@@ -298,6 +302,16 @@ def _ensure_runtime_env() -> None:
         os.environ["STORAGE_TYPE"] = "aliyun-oss"
 
 
+def _build_parse_dump_flags(req: ProcessRequest) -> dict[str, bool]:
+    return {
+        "f_dump_md": True,
+        "f_dump_middle_json": req.dump_middle_json,
+        "f_dump_model_output": req.dump_model_output,
+        "f_dump_orig_pdf": req.dump_orig_pdf,
+        "f_dump_content_list": req.dump_content_list,
+    }
+
+
 def _preload_models() -> None:
     if not _str_to_bool(os.getenv("PRELOAD_MODELS_ON_START", "true"), True):
         return
@@ -308,17 +322,19 @@ def _preload_models() -> None:
         ModelSingleton().get_model(lang=lang, formula_enable=formula_enable, table_enable=table_enable)
 
 
-def _parse_pdf(pdf_path: Path, parse_root: Path, method: str, lang: str) -> Path:
+def _parse_pdf(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> Path:
     formula_enable = _str_to_bool(os.getenv("MINERU_FORMULA_ENABLE", "true"), True)
     table_enable = _str_to_bool(os.getenv("MINERU_TABLE_ENABLE", "true"), True)
+    dump_flags = _build_parse_dump_flags(req)
     logger.info(
-        "parse begin: input={}, parse_root={}, method={}, lang={}, formula_enable={}, table_enable={}",
+        "parse begin: input={}, parse_root={}, method={}, lang={}, formula_enable={}, table_enable={}, dump_flags={}",
         pdf_path,
         parse_root,
-        method,
+        req.method,
         lang,
         formula_enable,
         table_enable,
+        dump_flags,
     )
     pdf_bytes = read_fn(pdf_path)
     with _parse_lock:
@@ -328,14 +344,10 @@ def _parse_pdf(pdf_path: Path, parse_root: Path, method: str, lang: str) -> Path
             pdf_bytes_list=[pdf_bytes],
             p_lang_list=[lang],
             backend="pipeline",
-            parse_method=method,
+            parse_method=req.method,
             formula_enable=formula_enable,
             table_enable=table_enable,
-            f_dump_md=True,
-            f_dump_middle_json=False,
-            f_dump_model_output=False,
-            f_dump_orig_pdf=False,
-            f_dump_content_list=False,
+            **dump_flags,
         )
     md_files = [p for p in parse_root.rglob("*") if p.is_file() and p.suffix.lower() in {".md", ".markdown"}]
     if not md_files:
@@ -401,13 +413,17 @@ def _build_uploader() -> OSSUploader | MinIOUploader:
 def _process(job_id: str, req: ProcessRequest) -> None:
     try:
         logger.info(
-            "job start: job_id={}, request_id={}, file_url={}, callback_url={}, method={}, lang={}",
+            "job start: job_id={}, request_id={}, file_url={}, callback_url={}, method={}, lang={}, dump_middle_json={}, dump_model_output={}, dump_orig_pdf={}, dump_content_list={}",
             job_id,
             req.request_id,
             req.file_url,
             req.callback_url,
             req.method,
             req.lang,
+            req.dump_middle_json,
+            req.dump_model_output,
+            req.dump_orig_pdf,
+            req.dump_content_list,
         )
         _update_job(job_id, status="running", error=None)
 
@@ -428,7 +444,7 @@ def _process(job_id: str, req: ProcessRequest) -> None:
         _download_pdf(req.file_url, input_pdf)
 
         lang = req.lang or os.getenv("MINERU_DEFAULT_LANG", "ch")
-        md_file = _parse_pdf(input_pdf, parse_dir, req.method, lang)
+        md_file = _parse_pdf(input_pdf, parse_dir, req, lang)
         txt_file = _generate_txt_artifact(md_file)
 
         final_zip = output_dir / f"{source_stem}.zip"

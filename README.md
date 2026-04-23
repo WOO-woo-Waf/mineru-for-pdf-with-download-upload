@@ -238,9 +238,15 @@ bash docker_start.sh
   "callback_url": "https://your-system/callback/mineru",
   "request_id": "biz-001",
   "method": "auto",
-  "lang": "ch"
+  "lang": "ch",
+  "dump_middle_json": true,
+  "dump_model_output": true,
+  "dump_orig_pdf": true,
+  "dump_content_list": true
 }
 ```
+
+这些产物控制参数都可以不传；不传时默认导出全部产物并统一打包上传。
 
 返回示例：
 
@@ -286,7 +292,7 @@ bash docker_start.sh
 `callback_url` 是“由调用方提供”的接收地址，流程如下：
 
 1. 调用方请求 `POST /v1/process`，提交 `file_url` 和 `callback_url`
-2. 服务异步执行任务（下载 PDF → 解析原始产物 → 生成 TXT → 保持相对路径打 ZIP → 上传到当前选中的存储）
+2. 服务异步执行任务（下载 PDF → 解析原始产物，默认导出 md/txt 以及各类 JSON → 保持相对路径打 ZIP → 上传到当前选中的存储）
 3. 任务成功后，服务 `POST callback_url`，回传 `zip_url` 与对应对象 URI
 4. 任务失败后，服务同样 `POST callback_url`，回传 `status=failed` 和错误信息
 5. 回调失败会重试，重试参数由 `.env` 中 `CALLBACK_RETRIES` 与 `CALLBACK_TIMEOUT_SECONDS` 控制
