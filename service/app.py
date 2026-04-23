@@ -35,6 +35,10 @@ class ProcessRequest(BaseModel):
     request_id: str | None = Field(default=None, description="业务请求 ID")
     method: str = Field(default="auto", description="MinerU parse method: auto/txt/ocr")
     lang: str | None = Field(default=None, description="OCR 语言，默认 ch")
+    dump_middle_json: bool = Field(default=True, description="Whether to export middle json artifacts")
+    dump_model_output: bool = Field(default=True, description="Whether to export model output artifacts")
+    dump_orig_pdf: bool = Field(default=True, description="Whether to export original PDF artifact")
+    dump_content_list: bool = Field(default=True, description="Whether to export content list artifacts")
 
 
 class JobStatus(BaseModel):
@@ -336,6 +340,14 @@ def _wait_for_openai_server() -> None:
         logger.info("waiting openai server: {}", detail)
         time.sleep(5)
     raise RuntimeError(f"等待 MinerU OpenAI sidecar 超时: {_openai_server_url()}")
+def _build_parse_dump_flags(req: ProcessRequest) -> dict[str, bool]:
+    return {
+        "f_dump_md": True,
+        "f_dump_middle_json": req.dump_middle_json,
+        "f_dump_model_output": req.dump_model_output,
+        "f_dump_orig_pdf": req.dump_orig_pdf,
+        "f_dump_content_list": req.dump_content_list,
+    }
 
 
 def _preload_models() -> None:
@@ -365,19 +377,21 @@ def _build_parse_env(lang: str) -> dict[str, str]:
     return env
 
 
-def _parse_pdf(pdf_path: Path, parse_root: Path, method: str, lang: str) -> Path:
+def _parse_pdf(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> Path:
     backend = _parse_backend()
     formula_enable = _str_to_bool(os.getenv("MINERU_FORMULA_ENABLE", "true"), True)
     table_enable = _str_to_bool(os.getenv("MINERU_TABLE_ENABLE", "true"), True)
+    dump_flags = _build_parse_dump_flags(req)
     logger.info(
-        "parse begin: input={}, parse_root={}, backend={}, method={}, lang={}, formula_enable={}, table_enable={}",
+        "parse begin: input={}, parse_root={}, backend={}, method={}, lang={}, formula_enable={}, table_enable={}, dump_flags={}",
         pdf_path,
         parse_root,
         backend,
-        method,
+        req.method,
         lang,
         formula_enable,
         table_enable,
+        dump_flags,
     )
 
     cmd = [
@@ -395,7 +409,7 @@ def _parse_pdf(pdf_path: Path, parse_root: Path, method: str, lang: str) -> Path
     ]
 
     if backend == "pipeline" or backend.startswith("hybrid"):
-        cmd.extend(["-m", method, "-l", lang])
+        cmd.extend(["-m", req.method, "-l", lang])
     if _backend_uses_openai_server(backend):
         cmd.extend(["-u", _openai_server_url()])
 
@@ -433,6 +447,32 @@ def _generate_txt_artifact(md_file: Path) -> Path:
     txt_path.write_text(txt, encoding="utf-8")
     logger.info("txt generated: path={}, size={} bytes", txt_path, txt_path.stat().st_size)
     return txt_path
+
+
+def _prune_parse_artifacts(parse_root: Path, source_pdf: Path, req: ProcessRequest) -> None:
+    removed: list[str] = []
+    for file_path in parse_root.rglob("*"):
+        if not file_path.is_file():
+            continue
+        name = file_path.name
+        should_remove = False
+        if not req.dump_middle_json and name.endswith("_middle.json"):
+            should_remove = True
+        elif not req.dump_model_output and name.endswith("_model.json"):
+            should_remove = True
+        elif not req.dump_content_list and (
+            name.endswith("_content_list.json") or name.endswith("_content_list_v2.json")
+        ):
+            should_remove = True
+        elif not req.dump_orig_pdf and name == source_pdf.name:
+            should_remove = True
+
+        if should_remove:
+            file_path.unlink()
+            removed.append(file_path.relative_to(parse_root).as_posix())
+
+    if removed:
+        logger.info("artifact prune applied: removed_files={}", removed)
 
 
 def _package_parse_artifacts(parse_root: Path, zip_path: Path) -> None:
@@ -483,13 +523,17 @@ def _build_uploader() -> OSSUploader | MinIOUploader:
 def _process(job_id: str, req: ProcessRequest) -> None:
     try:
         logger.info(
-            "job start: job_id={}, request_id={}, file_url={}, callback_url={}, method={}, lang={}",
+            "job start: job_id={}, request_id={}, file_url={}, callback_url={}, method={}, lang={}, dump_middle_json={}, dump_model_output={}, dump_orig_pdf={}, dump_content_list={}",
             job_id,
             req.request_id,
             req.file_url,
             req.callback_url,
             req.method,
             req.lang,
+            req.dump_middle_json,
+            req.dump_model_output,
+            req.dump_orig_pdf,
+            req.dump_content_list,
         )
         _update_job(job_id, status="running", error=None)
 
@@ -510,8 +554,9 @@ def _process(job_id: str, req: ProcessRequest) -> None:
         _download_pdf(req.file_url, input_pdf)
 
         lang = req.lang or os.getenv("MINERU_DEFAULT_LANG", "ch")
-        md_file = _parse_pdf(input_pdf, parse_dir, req.method, lang)
+        md_file = _parse_pdf(input_pdf, parse_dir, req, lang)
         txt_file = _generate_txt_artifact(md_file)
+        _prune_parse_artifacts(parse_dir, input_pdf, req)
 
         final_zip = output_dir / f"{source_stem}.zip"
         _package_parse_artifacts(parse_dir, final_zip)

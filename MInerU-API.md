@@ -28,10 +28,15 @@
 | `request_id` | 否 | `string \| null` | 建议为业务唯一 ID（如订单号/流水号） | `null` | 业务侧追踪、幂等处理与日志关联 |
 | `method` | 否 | `string` | 建议：`auto` / `txt` / `ocr` | `auto` | MinerU 解析策略选择 |
 | `lang` | 否 | `string \| null` | OCR 语言编码（如 `ch`、`en`） | `null`（运行时回落到ch） | 指定 OCR 识别语言 |
+| `dump_middle_json` | 否 | `boolean` | `true` / `false` | `true` | 是否导出 middle json 产物 |
+| `dump_model_output` | 否 | `boolean` | `true` / `false` | `true` | 是否导出 model output 产物 |
+| `dump_orig_pdf` | 否 | `boolean` | `true` / `false` | `true` | 是否导出原始 PDF 产物 |
+| `dump_content_list` | 否 | `boolean` | `true` / `false` | `true` | 是否导出 content list 产物 |
 
 说明：
 - 当前代码层对 `method` 未做强枚举校验，会原样透传给 MinerU；若传入非法值，可能在解析阶段失败。
 - 当 `lang` 为空时，运行时会使用 `MINERU_DEFAULT_LANG`，未配置时默认为 `ch`。
+- 上述产物控制参数全部可省略；省略时默认导出全部产物，随后将解析目录中的全部文件统一打包上传。
 
 ### 2.2 提交任务响应参数
 
@@ -286,7 +291,11 @@ curl -X POST "http://<host>:<server port>/v1/process" \
 		"callback_url": "https://your-domain.com/callback/mineru",
 		"request_id": "biz-20260312-001",
 		"method": "auto",
-		"lang": "ch"
+		"lang": "ch",
+		"dump_middle_json": true,
+		"dump_model_output": true,
+		"dump_orig_pdf": true,
+		"dump_content_list": true
 	}'
 ```
 
@@ -308,6 +317,10 @@ payload = {
 		"request_id": "biz-20260312-001",
 		"method": "auto",
 		"lang": "ch",
+		"dump_middle_json": true,
+		"dump_model_output": true,
+		"dump_orig_pdf": true,
+		"dump_content_list": true,
 }
 
 r = requests.post(f"{base}/v1/process", json=payload, timeout=20)

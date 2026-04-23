@@ -26,9 +26,9 @@ fi
 
 # 3) 远端回退源（按可用性依次尝试）
 CANDIDATES+=(
-  "python:3.10-slim-bookworm"
-  "docker.m.daocloud.io/library/python:3.10-slim-bookworm"
   "registry.cn-hangzhou.aliyuncs.com/dockerhub/library/python:3.10-slim-bookworm"
+  "docker.m.daocloud.io/library/python:3.10-slim-bookworm"
+  "python:3.10-slim-bookworm"
 )
 
 # 去重

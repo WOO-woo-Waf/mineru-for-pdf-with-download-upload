@@ -18,7 +18,10 @@ services:
         TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cu124}
         DOWNLOAD_MODELS_AT_BUILD: ${DOWNLOAD_MODELS_AT_BUILD:-0}
 
-    gpus: all
+    gpus:
+      - driver: nvidia
+        device_ids:
+          - "${GPU_ID:-0}"
     ports:
       - ${SERVICE_PORT:-18080}:18080
 
