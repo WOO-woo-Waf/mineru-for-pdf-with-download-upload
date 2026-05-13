@@ -10,6 +10,10 @@ import tempfile
 from pathlib import Path
 
 
+def _target_has_files(path: Path) -> bool:
+    return path.exists() and any(path.iterdir())
+
+
 def _copy_tree(src: Path, dst: Path) -> None:
     if not src.exists():
         raise FileNotFoundError(f"source path not found: {src}")
@@ -53,9 +57,11 @@ def _resolve_pipeline_source(config_path: Path) -> Path:
     raise RuntimeError("failed to locate downloaded pipeline model directory")
 
 
-def _download_pipeline(source: str, models_root: Path) -> dict[str, str]:
+def _download_pipeline(source: str, models_root: Path, force: bool = False) -> dict[str, str]:
     target = models_root / "pipeline"
     target.mkdir(parents=True, exist_ok=True)
+    if not force and _target_has_files(target):
+        return {"source": "local", "target": str(target), "skipped": "true"}
 
     with tempfile.TemporaryDirectory(prefix="mineru-pipeline-") as tmpdir:
         config_path = Path(tmpdir) / "mineru.json"
@@ -97,9 +103,11 @@ def _download_from_modelscope(repo_id: str, target: Path) -> str:
     return path
 
 
-def _download_vlm(source: str, repo_id: str, models_root: Path) -> dict[str, str]:
+def _download_vlm(source: str, repo_id: str, models_root: Path, force: bool = False) -> dict[str, str]:
     target = models_root / "vlm"
     target.mkdir(parents=True, exist_ok=True)
+    if not force and _target_has_files(target):
+        return {"source": "local", "repo_id": repo_id, "target": str(target), "skipped": "true"}
 
     candidates = []
     normalized = repo_id.strip()
@@ -143,6 +151,7 @@ def main() -> None:
     )
     parser.add_argument("--skip-pipeline", action="store_true")
     parser.add_argument("--skip-vlm", action="store_true")
+    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
 
     models_root = Path(args.models_root).resolve()
@@ -150,9 +159,9 @@ def main() -> None:
 
     manifest: dict[str, dict[str, str]] = {}
     if not args.skip_pipeline:
-        manifest["pipeline"] = _download_pipeline(args.source, models_root)
+        manifest["pipeline"] = _download_pipeline(args.source, models_root, force=args.force)
     if not args.skip_vlm:
-        manifest["vlm"] = _download_vlm(args.source, args.vl_model_name, models_root)
+        manifest["vlm"] = _download_vlm(args.source, args.vl_model_name, models_root, force=args.force)
 
     manifest_path = models_root / "download-manifest.json"
     manifest_path.write_text(

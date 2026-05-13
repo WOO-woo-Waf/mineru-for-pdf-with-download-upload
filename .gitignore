@@ -7,3 +7,8 @@ __pycache__/
 *.pyc
 *.pyo
 *.zip
+.venv*/
+.conda*/
+.modelscope-cache/
+MinerU2.5-Pro-2604-1.2B/
+download-manifest.json

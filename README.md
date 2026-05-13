@@ -10,6 +10,8 @@
 
 Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_CONFIG_GUIDE.md)。
 
+国内环境下的最新 VLM 模型下载、Docker 打包、启动与走通流程见 [MINERU_VLM_CN_DEPLOYMENT_GUIDE.md](MINERU_VLM_CN_DEPLOYMENT_GUIDE.md)。
+
 ## 1. 目标与能力
 
 - 服务模式：常驻后端 API（FastAPI）
@@ -33,11 +35,13 @@ Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_
 - `docker_start.sh`：启动服务
 - `docker_start_auto_gpu.sh`：自动选择空闲 GPU 启动多实例
 - `docker_stop.sh`：停止服务
+- `download_mineru_models_cn.sh`：国内环境下载最新 MinerU 模型到指定目录
 - `prepare_host_models.sh`：将模型下载到宿主机目录
 - `start_one_click.sh`：一键脚本（build/start/stop 分开）
 - `install_service.sh`：systemd 开机自启
 - `example_call.py`：调用示例代码（仅示例）
 - `extract_result_zip.py`：下载或解压结果 ZIP 的示例脚本
+- `MINERU_VLM_CN_DEPLOYMENT_GUIDE.md`：最新 VLM 国内部署与最小镜像打包说明
 
 ## 3. 服务器必要条件（确保可运行）
 

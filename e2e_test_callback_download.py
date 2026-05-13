@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import threading
 import time
@@ -17,8 +18,8 @@ import requests
 
 # 固定配置示例，按实际环境修改。
 SERVICE_BASE = "http://58.241.42.205:11451"
-LOCAL_PUBLIC_IP = "39.103.56.106"
-CALLBACK_PORT = 9000
+LOCAL_PUBLIC_IP = "125.64.43.8"
+CALLBACK_PORT = 9020
 CALLBACK_URL = "https://bz-ai-server-dev.maas.com.cn/fjreportapi/api/case-select/findCase"
 PDF_URL = "https://server-zs.oss-cn-beijing.aliyuncs.com/tenant/0/2026-01/0/刑事申诉书-86632dfb-7378-4471-ba5c-bb3765ef2a13.pdf"
 
@@ -111,23 +112,41 @@ def extract_zip(zip_path: Path, output_dir: Path) -> None:
         archive.extractall(output_dir)
 
 
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="MinerU 回调下载测试脚本")
+    parser.add_argument("--service-base", default=SERVICE_BASE, help="MinerU 服务地址")
+    parser.add_argument("--callback-url", default="", help="提交给 MinerU 的回调地址；留空则按公网 IP + 端口自动拼接")
+    parser.add_argument("--callback-host", default="0.0.0.0", help="本地回调服务监听地址")
+    parser.add_argument("--callback-port", type=int, default=CALLBACK_PORT, help="本地回调服务监听端口")
+    parser.add_argument("--public-ip", default=LOCAL_PUBLIC_IP, help="对外访问本机回调服务的 IP 或域名")
+    parser.add_argument("--pdf-url", default=PDF_URL, help="待处理 PDF 地址")
+    parser.add_argument("--auto-download", action="store_true", default=AUTO_DOWNLOAD, help="自动下载并解压回调返回的 zip_url")
+    parser.add_argument("--out-dir", default=OUT_DIR, help="自动下载时的输出目录")
+    parser.add_argument("--timeout", type=int, default=WAIT_TIMEOUT_SECONDS, help="等待回调超时时间（秒）")
+    return parser
+
+
 def main() -> int:
-    service_base = SERVICE_BASE.rstrip("/")
-    callback_url = CALLBACK_URL
+    parser = build_parser()
+    args = parser.parse_args()
+
+    service_base = args.service_base.rstrip("/")
+    callback_url = args.callback_url or f"http://{args.public_ip}:{args.callback_port}/callback/mineru"
     request_id = f"e2e-{uuid.uuid4()}"
 
     state = CallbackState()
-    server = run_callback_server("0.0.0.0", CALLBACK_PORT, state)
-    print(f"回调服务已启动: {callback_url}")
+    server = run_callback_server(args.callback_host, args.callback_port, state)
+    print(f"回调服务已启动: http://{args.callback_host}:{args.callback_port}/callback/mineru")
     print(f"提交服务地址: {service_base}")
-    print(f"PDF URL: {PDF_URL}")
-    if LOCAL_PUBLIC_IP:
-        print(f"本机公网 IP: {LOCAL_PUBLIC_IP}")
+    print(f"提交给服务的回调地址: {callback_url}")
+    print(f"PDF URL: {args.pdf_url}")
+    if args.public_ip:
+        print(f"本机公网 IP: {args.public_ip}")
 
     try:
-        submit_job(service_base, PDF_URL, callback_url, request_id)
-        print(f"等待回调，超时 {WAIT_TIMEOUT_SECONDS}s ...")
-        ok = state.event.wait(timeout=WAIT_TIMEOUT_SECONDS)
+        submit_job(service_base, args.pdf_url, callback_url, request_id)
+        print(f"等待回调，超时 {args.timeout}s ...")
+        ok = state.event.wait(timeout=args.timeout)
         if not ok:
             raise TimeoutError("等待回调超时")
 
@@ -145,8 +164,8 @@ def main() -> int:
         print("\n=== 结果链接 ===")
         print("zip_url:", zip_url)
 
-        if AUTO_DOWNLOAD:
-            out_dir = Path(OUT_DIR)
+        if args.auto_download:
+            out_dir = Path(args.out_dir)
             ts = time.strftime("%Y%m%d-%H%M%S")
             zip_path = out_dir / f"result-{ts}.zip"
             extract_dir = out_dir / f"result-{ts}"

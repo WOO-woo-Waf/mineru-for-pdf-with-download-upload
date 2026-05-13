@@ -26,6 +26,7 @@ ARG MINERU_MODEL_DOWNLOAD_SOURCE=modelscope
 ARG ENABLE_CUDA_TORCH=1
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu124
 ARG DOWNLOAD_MODELS_AT_BUILD=0
+ARG DOWNLOAD_PIPELINE_MODELS_AT_BUILD=0
 
 # 换源 + 系统库 + 基础网络工具 + 时区，合并为单层减少镜像体积
 RUN set -eux; \
@@ -39,14 +40,7 @@ RUN set -eux; \
     apt-get update && \
     apt-get install -y --no-install-recommends \
       ca-certificates \
-      curl \
-      git \
       tzdata \
-      iputils-ping \
-      telnet \
-      net-tools \
-      dnsutils \
-      procps \
       fonts-noto-core \
       fonts-noto-cjk \
       fontconfig \
@@ -73,19 +67,17 @@ COPY docker/download_models.py /opt/app/docker/download_models.py
 # 3. 最后删除 .pyc 字节码文件进一步减小镜像体积。
 # ---------------------------------------------------------------
 RUN set -eux; \
-  python -m pip install -U pip setuptools wheel \
+  python -m pip install --no-cache-dir -U pip setuptools wheel \
     -i "${PIP_INDEX_URL}" --trusted-host mirrors.aliyun.com; \
-  if [ "${ENABLE_CUDA_TORCH}" = "1" ]; then \
-    python -m pip install torch torchvision torchaudio \
-      --index-url "${TORCH_INDEX_URL}"; \
-  fi; \
-  python -m pip install "${MINERU_PIP_SPEC}" \
+  python -m pip install --no-cache-dir "${MINERU_PIP_SPEC}" \
     -i "${PIP_INDEX_URL}" \
     --extra-index-url "${TORCH_INDEX_URL}" \
     --trusted-host mirrors.aliyun.com; \
-  python -m pip install "transformers==4.49.0" huggingface_hub modelscope fastapi "uvicorn[standard]" requests oss2 minio loguru \
+  python -m pip install --no-cache-dir oss2 minio \
     -i "${PIP_INDEX_URL}" \
     --trusted-host mirrors.aliyun.com; \
+  python -m pip cache purge || true; \
+  rm -rf /root/.cache/pip /tmp/pip-*; \
   find /usr/local/lib/python3.10 -name "*.pyc" -delete 2>/dev/null || true; \
   find /usr/local/lib/python3.10 -type d -name "__pycache__" -empty -delete 2>/dev/null || true
 
@@ -94,10 +86,15 @@ RUN mkdir -p /models /models/pipeline /models/vlm
 RUN set -eux; \
   if [ "${DOWNLOAD_MODELS_AT_BUILD}" = "1" ]; then \
     export MINERU_MODEL_SOURCE="${MINERU_MODEL_DOWNLOAD_SOURCE}"; \
-    python /opt/app/docker/download_models.py \
+    set -- \
+      python /opt/app/docker/download_models.py \
       --models-root /models \
       --source "${MINERU_MODEL_DOWNLOAD_SOURCE}" \
       --vl-model-name "${MINERU_VL_MODEL_NAME}"; \
+    if [ "${DOWNLOAD_PIPELINE_MODELS_AT_BUILD}" != "1" ]; then \
+      set -- "$@" --skip-pipeline; \
+    fi; \
+    "$@"; \
     export MINERU_MODEL_SOURCE=local; \
   else \
     echo "Skip model download at build time; expect host mount at /models"; \

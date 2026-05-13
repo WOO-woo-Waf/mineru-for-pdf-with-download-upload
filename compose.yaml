@@ -17,6 +17,7 @@ services:
         ENABLE_CUDA_TORCH: ${ENABLE_CUDA_TORCH:-1}
         TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cu124}
         DOWNLOAD_MODELS_AT_BUILD: ${DOWNLOAD_MODELS_AT_BUILD:-0}
+        DOWNLOAD_PIPELINE_MODELS_AT_BUILD: ${DOWNLOAD_PIPELINE_MODELS_AT_BUILD:-0}
 
     gpus:
       - driver: nvidia
@@ -83,9 +84,7 @@ services:
       JOB_WORK_ROOT: /work/jobs
 
     volumes:
-      - ./service:/opt/app/service
       - ${MINERU_JOB_WORK_DIR:-./temp/jobs}:/work/jobs
-      - ${MINERU_HOST_MODELS_DIR:-./models}:/models:ro
 
     cpus: ${HOST_CPUS_LIMIT:-16}
     mem_limit: ${HOST_MEM_LIMIT:-128g}
@@ -129,9 +128,6 @@ services:
       --port ${MINERU_OPENAI_SERVER_PORT:-30000}
       --engine ${MINERU_OPENAI_SERVER_ENGINE:-vllm}
       ${MINERU_OPENAI_SERVER_ARGS:-}"
-
-    volumes:
-      - ${MINERU_HOST_MODELS_DIR:-./models}:/models:ro
 
     cpus: ${MINERU_OPENAI_CPUS_LIMIT:-16}
     mem_limit: ${MINERU_OPENAI_MEM_LIMIT:-128g}
