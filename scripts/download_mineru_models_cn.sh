@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 MODELS_DIR=""
 MODEL_SOURCE="${MINERU_MODEL_DOWNLOAD_SOURCE:-modelscope}"
@@ -16,7 +17,7 @@ SKIP_VLM=0
 usage() {
   cat <<'EOF'
 Usage:
-  bash download_mineru_models_cn.sh --models-dir /data/mineru/models [options]
+  bash scripts/download_mineru_models_cn.sh --models-dir /data/mineru/models [options]
 
 Options:
   --models-dir PATH      Required. Host directory where MinerU models will be stored.
@@ -30,9 +31,9 @@ Options:
   --help                 Show this message
 
 Examples:
-  bash download_mineru_models_cn.sh --models-dir /mnt/data/mineru/models
-  bash download_mineru_models_cn.sh --models-dir /mnt/data/mineru/models --skip-pipeline
-  bash download_mineru_models_cn.sh --models-dir /mnt/data/mineru/models --force
+  bash scripts/download_mineru_models_cn.sh --models-dir /mnt/data/mineru/models
+  bash scripts/download_mineru_models_cn.sh --models-dir /mnt/data/mineru/models --skip-pipeline
+  bash scripts/download_mineru_models_cn.sh --models-dir /mnt/data/mineru/models --force
 EOF
 }
 
@@ -133,7 +134,7 @@ docker run --rm \
   -v "$MODELS_DIR:/models" \
   -v "$HF_CACHE_DIR:/cache/huggingface" \
   -v "$MODELSCOPE_CACHE_DIR:/cache/modelscope" \
-  -v "$SCRIPT_DIR/docker/download_models.py:/tmp/download_models.py:ro" \
+  -v "$PROJECT_ROOT/docker/download_models.py:/tmp/download_models.py:ro" \
   "$PYTHON_IMAGE" \
   /bin/sh -lc "set -eux; \
     python -m pip install -U pip setuptools wheel -i '$PIP_INDEX_URL' --trusted-host mirrors.aliyun.com; \

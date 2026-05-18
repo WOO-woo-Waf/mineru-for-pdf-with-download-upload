@@ -811,12 +811,12 @@ _jobs: dict[str, JobStatus] = {}
 
 ## 9. 参考
 
-- 当前业务服务：[`service/app.py`](service/app.py)
-- 当前 Docker Compose：[`compose.yaml`](compose.yaml)
-- 当前镜像构建：[`docker/Dockerfile`](docker/Dockerfile)
-- 当前模型配置：[`docker/mineru.json`](docker/mineru.json)
-- 当前回调说明：[`CALLBACK_INTEGRATION_GUIDE.md`](CALLBACK_INTEGRATION_GUIDE.md)
-- 当前业务任务说明：[`BUSINESS_TASK_MECHANISM_GUIDE.md`](BUSINESS_TASK_MECHANISM_GUIDE.md)
+- 当前业务服务：[`service/app.py`](../../../service/app.py)
+- 当前 Docker Compose：[`compose.yaml`](../../../compose.yaml)
+- 当前镜像构建：[`docker/Dockerfile`](../../../docker/Dockerfile)
+- 当前模型配置：[`docker/mineru.json`](../../../docker/mineru.json)
+- 当前回调说明：[`CALLBACK_INTEGRATION_GUIDE.md`](../api-integration/CALLBACK_INTEGRATION_GUIDE.md)
+- 当前业务任务说明：[`BUSINESS_TASK_MECHANISM_GUIDE.md`](../api-integration/BUSINESS_TASK_MECHANISM_GUIDE.md)
 - MinerU 官方 CLI 文档：https://opendatalab.github.io/MinerU/zh/usage/cli_tools/
 - MinerU 官方基础使用文档：https://opendatalab.github.io/MinerU/zh/usage/quick_usage/
 

@@ -92,7 +92,7 @@ MINERU_JOB_WORK_DIR=/srv/mineru/jobs
 
 仓库新增了脚本：
 
-- `download_mineru_models_cn.sh`
+- `scripts/download_mineru_models_cn.sh`
 
 特点：
 
@@ -106,14 +106,14 @@ MINERU_JOB_WORK_DIR=/srv/mineru/jobs
 ### 5.1 最常用命令
 
 ```bash
-bash download_mineru_models_cn.sh \
+bash scripts/download_mineru_models_cn.sh \
   --models-dir /srv/mineru/models
 ```
 
 ### 5.2 仅下载 VLM
 
 ```bash
-bash download_mineru_models_cn.sh \
+bash scripts/download_mineru_models_cn.sh \
   --models-dir /srv/mineru/models \
   --skip-pipeline
 ```
@@ -121,7 +121,7 @@ bash download_mineru_models_cn.sh \
 ### 5.3 强制重新下载
 
 ```bash
-bash download_mineru_models_cn.sh \
+bash scripts/download_mineru_models_cn.sh \
   --models-dir /srv/mineru/models \
   --force
 ```
@@ -129,7 +129,7 @@ bash download_mineru_models_cn.sh \
 ### 5.4 指定其他模型源或镜像
 
 ```bash
-bash download_mineru_models_cn.sh \
+bash scripts/download_mineru_models_cn.sh \
   --models-dir /srv/mineru/models \
   --source modelscope \
   --python-image docker.m.daocloud.io/library/python:3.10-slim-bookworm \
@@ -141,7 +141,7 @@ bash download_mineru_models_cn.sh \
 如果你已经配置好 `.env`，直接执行：
 
 ```bash
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 ```
 
 它会自动读取：
@@ -217,7 +217,7 @@ DOWNLOAD_MODELS_AT_BUILD=0
 
 ## 9. 国内环境构建镜像
 
-当前仓库的 `docker_build.sh` 已内置国内优先策略：
+当前仓库的 `scripts/docker_build.sh` 已内置国内优先策略：
 
 1. 优先使用 `.env` 里的 `BASE_IMAGE`
 2. 再尝试本地已有镜像
@@ -226,7 +226,7 @@ DOWNLOAD_MODELS_AT_BUILD=0
 默认构建命令：
 
 ```bash
-bash docker_build.sh
+bash scripts/docker_build.sh
 ```
 
 构建阶段会使用：
@@ -245,7 +245,7 @@ bash docker_build.sh
 启动命令：
 
 ```bash
-bash docker_start.sh
+bash scripts/docker_start.sh
 ```
 
 等价于：
@@ -375,8 +375,8 @@ mineru -p <pdf> -o <parse_dir> -b hybrid-http-client -u http://mineru-openai-ser
 1. 模型提前下载到宿主机
 2. `DOWNLOAD_MODELS_AT_BUILD=0`
 3. `MINERU_HOST_MODELS_DIR` 指向固定目录
-4. 使用 `download_mineru_models_cn.sh`，保留 `.cache`
-5. 服务启动时使用 `docker_start.sh`
+4. 使用 `scripts/download_mineru_models_cn.sh`，保留 `.cache`
+5. 服务启动时使用 `scripts/docker_start.sh`
 6. 不用 `docker compose up --build`
 
 这样可以同时满足：
@@ -399,7 +399,7 @@ mkdir -p /srv/mineru/app /srv/mineru/models /srv/mineru/jobs
 
 ```bash
 cd /srv/mineru/app
-bash download_mineru_models_cn.sh --models-dir /srv/mineru/models
+bash scripts/download_mineru_models_cn.sh --models-dir /srv/mineru/models
 ```
 
 ### 第三步：配置 `.env`
@@ -419,13 +419,13 @@ cp .env.example .env
 ### 第四步：构建镜像
 
 ```bash
-bash docker_build.sh
+bash scripts/docker_build.sh
 ```
 
 ### 第五步：启动服务
 
 ```bash
-bash docker_start.sh
+bash scripts/docker_start.sh
 ```
 
 ### 第六步：检查

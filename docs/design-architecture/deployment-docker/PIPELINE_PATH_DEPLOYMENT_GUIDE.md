@@ -60,7 +60,7 @@ PRELOAD_MODELS_ON_START=true
 ### 3.2 启动
 
 ```bash
-bash docker_start.sh
+bash scripts/docker_start.sh
 ```
 
 ### 3.3 验证
@@ -103,7 +103,7 @@ PROJECT_PREFIX=mineru-gpu
 启动：
 
 ```bash
-bash docker_start_auto_gpu.sh
+bash scripts/docker_start_auto_gpu.sh
 ```
 
 ---

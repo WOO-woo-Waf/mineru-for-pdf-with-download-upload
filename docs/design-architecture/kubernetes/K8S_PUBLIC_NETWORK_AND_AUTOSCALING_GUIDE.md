@@ -581,7 +581,7 @@ curl -I https://fujian-public.oss-cn-beijing.aliyuncs.com
 如果你要继续查 GPU 相关问题，可同时参考：
 
 - [K8S_GPU_DEBUG_GUIDE.md](K8S_GPU_DEBUG_GUIDE.md)
-- [MULTI_INSTANCE_AND_DOCKERHUB_RUNBOOK.md](MULTI_INSTANCE_AND_DOCKERHUB_RUNBOOK.md)
+- [MULTI_INSTANCE_AND_DOCKERHUB_RUNBOOK.md](../deployment-docker/MULTI_INSTANCE_AND_DOCKERHUB_RUNBOOK.md)
 
 本文聚焦的是：
 

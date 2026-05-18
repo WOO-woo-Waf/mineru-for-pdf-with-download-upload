@@ -131,7 +131,7 @@ curl -X POST "http://<服务IP>:<端口>/v1/process" \
 说明：
 - ZIP 内保留所有产物的相对路径
 - 解压后可直接拿到原始解析产物和新增 TXT
-- 仓库内可使用 `extract_result_zip.py` 作为下载/解压示例
+- 仓库内可使用 `scripts/extract_result_zip.py` 作为下载/解压示例
 
 模型策略：
 

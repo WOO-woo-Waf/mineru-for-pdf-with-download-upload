@@ -3,7 +3,9 @@ set -euo pipefail
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 MODEL_ROOT="${MODEL_ROOT:-/mnt/data2/delivery/models/mineru}"
-WORK_DIR="${WORK_DIR:-$PWD}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+WORK_DIR="${WORK_DIR:-$PROJECT_ROOT}"
 VENV_DIR="${VENV_DIR:-$WORK_DIR/.venv}"
 PIP_INDEX_URL="${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}"
 TRUSTED_HOST="${TRUSTED_HOST:-mirrors.aliyun.com}"

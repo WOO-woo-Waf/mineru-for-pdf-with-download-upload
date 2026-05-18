@@ -2,7 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$SCRIPT_DIR/.env"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ENV_FILE="$PROJECT_ROOT/.env"
 
 if [[ -f "$ENV_FILE" ]]; then
   set -a
@@ -26,7 +27,7 @@ echo "[INFO] 本地镜像: $LOCAL_IMAGE"
 echo "[INFO] 目标镜像: $REMOTE_IMAGE"
 
 if ! docker image inspect "$LOCAL_IMAGE" >/dev/null 2>&1; then
-  echo "[ERROR] 本地镜像不存在，请先执行: bash docker_build.sh" >&2
+  echo "[ERROR] 本地镜像不存在，请先执行: bash scripts/docker_build.sh" >&2
   exit 1
 fi
 

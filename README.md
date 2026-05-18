@@ -4,13 +4,13 @@
 
 构建是“当前目录自包含”模式：`docker compose` 只使用 `mineru-for-fujian` 目录内文件，不依赖上级目录的其他项目。
 
-详细对接文档见 [CALLBACK_INTEGRATION_GUIDE.md](CALLBACK_INTEGRATION_GUIDE.md)。
+详细对接文档见 [CALLBACK_INTEGRATION_GUIDE.md](docs/design-architecture/api-integration/CALLBACK_INTEGRATION_GUIDE.md)。
 
-业务侧任务机制与接入建议见 [BUSINESS_TASK_MECHANISM_GUIDE.md](BUSINESS_TASK_MECHANISM_GUIDE.md)。
+业务侧任务机制与接入建议见 [BUSINESS_TASK_MECHANISM_GUIDE.md](docs/design-architecture/api-integration/BUSINESS_TASK_MECHANISM_GUIDE.md)。
 
-Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_CONFIG_GUIDE.md)。
+Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](docs/design-architecture/deployment-docker/DOCKER_RUNTIME_CONFIG_GUIDE.md)。
 
-国内环境下的最新 VLM 模型下载、Docker 打包、启动与走通流程见 [MINERU_VLM_CN_DEPLOYMENT_GUIDE.md](MINERU_VLM_CN_DEPLOYMENT_GUIDE.md)。
+国内环境下的最新 VLM 模型下载、Docker 打包、启动与走通流程见 [MINERU_VLM_CN_DEPLOYMENT_GUIDE.md](docs/design-architecture/deployment-docker/MINERU_VLM_CN_DEPLOYMENT_GUIDE.md)。
 
 ## 1. 目标与能力
 
@@ -31,17 +31,16 @@ Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_
 - `docker/mineru.json`：模型目录配置
 - `compose.yaml`：容器编排
 - `.env.example`：部署参数模板
-- `docker_build.sh`：构建镜像
-- `docker_start.sh`：启动服务
-- `docker_start_auto_gpu.sh`：自动选择空闲 GPU 启动多实例
-- `docker_stop.sh`：停止服务
-- `download_mineru_models_cn.sh`：国内环境下载最新 MinerU 模型到指定目录
-- `prepare_host_models.sh`：将模型下载到宿主机目录
-- `start_one_click.sh`：一键脚本（build/start/stop 分开）
-- `install_service.sh`：systemd 开机自启
-- `example_call.py`：调用示例代码（仅示例）
-- `extract_result_zip.py`：下载或解压结果 ZIP 的示例脚本
-- `MINERU_VLM_CN_DEPLOYMENT_GUIDE.md`：最新 VLM 国内部署与最小镜像打包说明
+- `scripts/docker_build.sh`：构建镜像
+- `scripts/docker_start.sh`：启动服务
+- `scripts/docker_start_auto_gpu.sh`：自动选择空闲 GPU 启动多实例
+- `scripts/docker_stop.sh`：停止服务
+- `scripts/download_mineru_models_cn.sh`：国内环境下载最新 MinerU 模型到指定目录
+- `scripts/prepare_host_models.sh`：将模型下载到宿主机目录
+- `scripts/install_service.sh`：systemd 开机自启
+- `scripts/example_call.py`：调用示例代码（仅示例）
+- `scripts/extract_result_zip.py`：下载或解压结果 ZIP 的示例脚本
+- `docs/design-architecture/README.md`：设计、部署、集成和调研文档索引
 
 ## 3. 服务器必要条件（确保可运行）
 
@@ -92,7 +91,7 @@ Docker 运行时配置详解见 [DOCKER_RUNTIME_CONFIG_GUIDE.md](DOCKER_RUNTIME_
 如需下载到宿主机，执行：
 
 ```bash
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 ```
 
 如需兼容旧模式（构建镜像时下载模型），设置：
@@ -195,8 +194,8 @@ MINIO_PRESIGNED_URL_EXPIRATION=3600
 示例：
 
 ```bash
-bash docker_stop.sh
-bash docker_start.sh
+bash scripts/docker_stop.sh
+bash scripts/docker_start.sh
 ```
 
 如果你在当前机器上已经构建过 v0.1.3，这一步不会重新构建镜像，只是基于同一个镜像重新起容器。
@@ -347,13 +346,13 @@ cp .env.example .env
 ### 第二步：准备宿主机模型（推荐）
 
 ```bash
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 ```
 
 ### 第三步：构建镜像
 
 ```bash
-bash docker_build.sh
+bash scripts/docker_build.sh
 ```
 
 说明：
@@ -368,14 +367,7 @@ bash docker_build.sh
 ### 第四步：启动服务
 
 ```bash
-bash docker_start.sh
-```
-
-或一键完成构建+启动：
-
-```bash
-bash start_one_click.sh build
-bash start_one_click.sh start
+bash scripts/docker_start.sh
 ```
 
 ### 第五步：本机检查
@@ -409,15 +401,11 @@ curl http://X.X.X.X:18080/healthz
 
 以下命令默认在当前目录 `./mineru-for-fujian` 中执行。
 
-- 启动：`bash docker_start.sh`
-- 停止：`bash docker_stop.sh`
-- 重建并启动：先 `bash docker_stop.sh`，再 `bash docker_build.sh && bash docker_start.sh`
-- 自动分配空闲 GPU 启动（支持多实例）：`bash docker_start_auto_gpu.sh`
-- 一键脚本（分开执行）：
-  - `bash start_one_click.sh build`（只构建）
-  - `bash start_one_click.sh start`（只启动）
-  - `bash start_one_click.sh stop`（停止）
-- 开机自启：`sudo bash install_service.sh`
+- 启动：`bash scripts/docker_start.sh`
+- 停止：`bash scripts/docker_stop.sh`
+- 重建并启动：先 `bash scripts/docker_stop.sh`，再 `bash scripts/docker_build.sh && bash scripts/docker_start.sh`
+- 自动分配空闲 GPU 启动（支持多实例）：`bash scripts/docker_start_auto_gpu.sh`
+- 开机自启：`sudo bash scripts/install_service.sh`
 
 ## 9.1 Python 运行说明（不改底层）
 
@@ -453,7 +441,7 @@ curl http://X.X.X.X:18080/healthz
 注意：
 
 - Docker 默认不提供“按空闲显存自动分配硬限制”的原生能力。
-- `docker_start_auto_gpu.sh` 是基于 `nvidia-smi` 的启发式自动调度：按空闲显存与利用率筛选 GPU，再启动实例。
+- `scripts/docker_start_auto_gpu.sh` 是基于 `nvidia-smi` 的启发式自动调度：按空闲显存与利用率筛选 GPU，再启动实例。
 - 真正硬隔离显存需要 MIG 或上层调度系统（K8s + device plugin / 调度器）。
 
 ## 10. 国内镜像与依赖来源
@@ -473,7 +461,7 @@ curl http://X.X.X.X:18080/healthz
 
 ## 12. 使用示例代码
 
-目录内提供示例：`example_call.py`
+目录内提供示例：`scripts/example_call.py`
 
 示例作用：
 
@@ -485,10 +473,10 @@ curl http://X.X.X.X:18080/healthz
 
 ```bash
 # 1) 本地启动回调接收服务（示例）
-python3 example_call.py run-callback --host 0.0.0.0 --port 9000
+python3 scripts/example_call.py run-callback --host 0.0.0.0 --port 9000
 
 # 2) 提交任务（另开终端）
-python3 example_call.py submit \
+python3 scripts/example_call.py submit \
   --service http://YOUR_SERVER_PUBLIC_IP:18080 \
   --file-url "https://example.com/your.pdf" \
   --callback-url "http://YOUR_CALLBACK_PUBLIC_IP:9000/callback/mineru" \
@@ -497,7 +485,7 @@ python3 example_call.py submit \
   --lang ch
 
 # 3) 查询状态
-python3 example_call.py status \
+python3 scripts/example_call.py status \
   --service http://YOUR_SERVER_PUBLIC_IP:18080 \
   --job-id "<提交后返回的job_id>"
 ```
@@ -505,7 +493,7 @@ python3 example_call.py status \
 结果 ZIP 下载与解压示例：
 
 ```bash
-python3 extract_result_zip.py \
+python3 scripts/extract_result_zip.py \
   --zip-url "https://example.com/result.zip" \
   --output-dir ./result_unpacked
 ```
@@ -513,7 +501,7 @@ python3 extract_result_zip.py \
 若 ZIP 已在本地：
 
 ```bash
-python3 extract_result_zip.py \
+python3 scripts/extract_result_zip.py \
   --zip-file ./result.zip \
   --output-dir ./result_unpacked
 ```
@@ -526,9 +514,9 @@ python3 extract_result_zip.py \
   - 选择 `STORAGE_TYPE=aliyun-oss` 或 `STORAGE_TYPE=minio-s3`
   - 填写对应的存储参数
 2. 构建镜像（含模型下载）
-  - `bash start_one_click.sh build`
+  - `bash scripts/docker_build.sh`
 3. 启动服务
-  - `bash start_one_click.sh start`
+  - `bash scripts/docker_start.sh`
 4. 验证服务
   - `curl http://127.0.0.1:18080/healthz`
 5. 提交任务
@@ -537,7 +525,7 @@ python3 extract_result_zip.py \
   - 你的 `callback_url` 接口接收回调 JSON
 7. 下载并解压结果
   - 使用回调中的 `zip_url` 直接下载
-  - 使用 `extract_result_zip.py` 或任意 ZIP 工具解压
+  - 使用 `scripts/extract_result_zip.py` 或任意 ZIP 工具解压
 
 ## 15. 存储配置修改步骤与验证方法
 
@@ -549,8 +537,8 @@ python3 extract_result_zip.py \
   - 如果是 MinIO，填写 `MINIO_*`
   - 共用路径参数：`STORAGE_TENANT_ID=0`、`STORAGE_USER_ID=`
 2. 重新启动服务
-  - `bash start_one_click.sh stop`
-  - `bash start_one_click.sh start`
+  - `bash scripts/docker_stop.sh`
+  - `bash scripts/docker_start.sh`
 3. 发起一次任务
   - 调 `POST /v1/process`
 

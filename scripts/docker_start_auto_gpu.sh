@@ -2,7 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$SCRIPT_DIR/.env"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ENV_FILE="$PROJECT_ROOT/.env"
 
 if [[ -f "$ENV_FILE" ]]; then
   set -a
@@ -20,7 +21,7 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-cd "$SCRIPT_DIR"
+cd "$PROJECT_ROOT"
 
 INSTANCE_COUNT="${INSTANCE_COUNT:-1}"
 BASE_PORT="${SERVICE_PORT:-18080}"

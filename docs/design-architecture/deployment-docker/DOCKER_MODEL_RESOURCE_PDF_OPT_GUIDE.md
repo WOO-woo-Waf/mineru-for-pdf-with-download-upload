@@ -16,7 +16,7 @@
 
 当前构建入口：
 
-- `bash docker_build.sh`
+- `bash scripts/docker_build.sh`
 - 底层执行：`docker compose -f compose.yaml build`
 
 构建链路如下：
@@ -34,7 +34,7 @@
 
 镜像 build 完成后，实例由以下命令创建并启动：
 
-- `bash docker_start.sh`
+- `bash scripts/docker_start.sh`
 - 底层执行：`docker compose -f compose.yaml up -d`
 
 说明：
@@ -87,14 +87,14 @@ DOWNLOAD_MODELS_AT_BUILD=0
 2. 将模型下载到宿主机：
 
 ```bash
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 ```
 
 3. 构建并启动：
 
 ```bash
-bash docker_build.sh
-bash docker_start.sh
+bash scripts/docker_build.sh
+bash scripts/docker_start.sh
 ```
 
 优点：
@@ -134,7 +134,7 @@ GPU_ID=0
 
 项目新增脚本：
 
-- `docker_start_auto_gpu.sh`
+- `scripts/docker_start_auto_gpu.sh`
 
 机制：
 
@@ -152,7 +152,7 @@ GPU_ID=0
 示例：
 
 ```bash
-INSTANCE_COUNT=2 MIN_FREE_MEM_MB=12000 MAX_GPU_UTIL=20 bash docker_start_auto_gpu.sh
+INSTANCE_COUNT=2 MIN_FREE_MEM_MB=12000 MAX_GPU_UTIL=20 bash scripts/docker_start_auto_gpu.sh
 ```
 
 ---
@@ -256,7 +256,7 @@ SHM_SIZE=16g
 
 实践方案：
 
-- 用 `docker_start_auto_gpu.sh` 按空闲卡启动多个实例
+- 用 `scripts/docker_start_auto_gpu.sh` 按空闲卡启动多个实例
 - 上层通过网关/Nginx/任务分发器按实例做负载均衡
 - 长任务和短任务分队列，减少队头阻塞
 
@@ -305,13 +305,13 @@ MAX_GPU_UTIL=20
 
 ```bash
 # 1) 宿主机准备模型
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 
 # 2) 构建镜像
-bash docker_build.sh
+bash scripts/docker_build.sh
 
 # 3) 按空闲 GPU 启动多实例
-bash docker_start_auto_gpu.sh
+bash scripts/docker_start_auto_gpu.sh
 
 # 4) 检查实例
 curl http://127.0.0.1:18080/healthz
@@ -410,5 +410,5 @@ curl http://127.0.0.1:18081/healthz
 - 对网络错误做指数退避重试。
 
 4. 实践脚本
-- 项目内已有并发提交示例：concurrent_submit_demo.py
+- 项目内已有并发提交示例：scripts/concurrent_submit_demo.py
 - 如使用多实例，可扩展为多 service 地址轮询分发。

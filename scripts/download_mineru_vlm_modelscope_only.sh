@@ -12,7 +12,7 @@ MODELSCOPE_CACHE_DIR="${MODELSCOPE_CACHE_DIR:-}"
 usage() {
   cat <<'EOF'
 Usage:
-  bash download_mineru_vlm_modelscope_only.sh --target-dir /path/to/save/model
+  bash scripts/download_mineru_vlm_modelscope_only.sh --target-dir /path/to/save/model
 
 Options:
   --target-dir PATH         Required. Final model directory.
@@ -25,7 +25,7 @@ Options:
   --help                    Show help
 
 Example:
-  bash download_mineru_vlm_modelscope_only.sh --target-dir /data/models/MinerU2.5-Pro-2604-1.2B
+  bash scripts/download_mineru_vlm_modelscope_only.sh --target-dir /data/models/MinerU2.5-Pro-2604-1.2B
 EOF
 }
 

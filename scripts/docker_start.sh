@@ -2,7 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$SCRIPT_DIR/.env"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ENV_FILE="$PROJECT_ROOT/.env"
 
 if [[ -f "$ENV_FILE" ]]; then
   set -a
@@ -10,7 +11,7 @@ if [[ -f "$ENV_FILE" ]]; then
   set +a
 fi
 
-cd "$SCRIPT_DIR"
+cd "$PROJECT_ROOT"
 docker compose -f compose.yaml up -d --no-build
 
 echo "MinerU 服务已启动（业务回调服务 + OpenAI sidecar）"

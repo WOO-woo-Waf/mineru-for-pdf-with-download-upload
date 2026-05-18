@@ -330,7 +330,7 @@ print(r.status_code, r.json())
 ZIP 解压示例：
 
 ```bash
-python3 extract_result_zip.py \
+python3 scripts/extract_result_zip.py \
   --zip-url "https://example.com/result.zip" \
   --output-dir ./result_unpacked
 ```

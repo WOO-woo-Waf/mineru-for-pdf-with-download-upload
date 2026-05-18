@@ -4,8 +4,8 @@
 
 适用范围：
 
-- 单实例启动：bash docker_start.sh
-- 自动多卡启动：bash docker_start_auto_gpu.sh
+- 单实例启动：bash scripts/docker_start.sh
+- 自动多卡启动：bash scripts/docker_start_auto_gpu.sh
 - Docker Compose 直接启动：docker compose -f compose.yaml up -d
 
 ## 1. 运行时配置入口
@@ -337,7 +337,7 @@
 
 ## 10. 自动 GPU 分配脚本参数
 
-这一组只给 docker_start_auto_gpu.sh 使用。
+这一组只给 scripts/docker_start_auto_gpu.sh 使用。
 
 ### 10.1 关键变量
 
@@ -407,7 +407,7 @@
 
 启动方式：
 
-- bash docker_start_auto_gpu.sh
+- bash scripts/docker_start_auto_gpu.sh
 
 ## 13. 推荐操作顺序
 
@@ -416,8 +416,8 @@
 1. 复制 .env.example 为 .env
 2. 修改 MINERU_VERSION
 3. 配置模型目录、端口、GPU、存储参数
-4. 执行 bash docker_build.sh
-5. 执行 bash docker_start.sh
+4. 执行 bash scripts/docker_build.sh
+5. 执行 bash scripts/docker_start.sh
 
 ### 13.2 后续发版
 

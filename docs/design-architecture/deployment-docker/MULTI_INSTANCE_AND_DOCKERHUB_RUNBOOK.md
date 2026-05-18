@@ -35,7 +35,7 @@
 ### 1.1 与需求匹配项
 
 1. 多实例运行能力：已具备
-- `docker_start_auto_gpu.sh` 可根据空闲 GPU 启动多个实例。
+- `scripts/docker_start_auto_gpu.sh` 可根据空闲 GPU 启动多个实例。
 - 每个实例会自动设置不同端口、容器名、compose project。
 
 2. 模型挂载能力：已具备
@@ -102,7 +102,7 @@ docker compose -f compose.yaml up -d
 或使用现有脚本：
 
 ```bash
-bash docker_start.sh
+bash scripts/docker_start.sh
 ```
 
 ### 3.3 启动多实例
@@ -110,7 +110,7 @@ bash docker_start.sh
 方式 A（推荐，自动选卡）：
 
 ```bash
-bash docker_start_auto_gpu.sh
+bash scripts/docker_start_auto_gpu.sh
 ```
 
 方式 B（手工指定卡，适合精确控制）：
@@ -138,7 +138,7 @@ docker compose -f compose.yaml build
 或使用现有脚本（带基础镜像回退逻辑）：
 
 ```bash
-bash docker_build.sh
+bash scripts/docker_build.sh
 ```
 
 ### 4.2 模型文件绝对路径存放
@@ -158,7 +158,7 @@ MINERU_HOST_MODELS_DIR=/data/models/mineru
 如果需要下载模型到该目录，执行：
 
 ```bash
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 ```
 
 ## 5. K8S 部署注意事项（你后续迁移重点）
@@ -224,7 +224,7 @@ PROJECT_PREFIX=mineru-gpu
 
 ```bash
 mkdir -p /data/models/mineru
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 ```
 
 如果你已经有模型，确保目录结构在 `/data/models/mineru` 下可被 MinerU 正确识别。
@@ -232,7 +232,7 @@ bash prepare_host_models.sh
 ### 2.3 构建镜像
 
 ```bash
-bash docker_build.sh
+bash scripts/docker_build.sh
 ```
 
 ### 2.4 启动多实例
@@ -240,7 +240,7 @@ bash docker_build.sh
 自动选空闲 GPU 并启动：
 
 ```bash
-bash docker_start_auto_gpu.sh
+bash scripts/docker_start_auto_gpu.sh
 ```
 
 查看实例：
@@ -263,7 +263,7 @@ curl http://127.0.0.1:18081/healthz
 - compose 中会写入 `NVIDIA_VISIBLE_DEVICES`
 
 2. 自动选卡策略
-- `docker_start_auto_gpu.sh` 读取 `nvidia-smi`
+- `scripts/docker_start_auto_gpu.sh` 读取 `nvidia-smi`
 - 以空闲显存和利用率筛选 GPU
 - 按 `INSTANCE_COUNT` 启动
 
@@ -291,7 +291,7 @@ DOCKERHUB_TAG=v1.0.0
 
 ```bash
 docker login
-bash docker_push.sh
+bash scripts/docker_push.sh
 ```
 
 脚本会：
@@ -305,11 +305,11 @@ bash docker_push.sh
 按顺序执行：
 
 1. 配置 `.env`（尤其绝对路径、GPU、资源、Hub 参数）
-2. `bash prepare_host_models.sh`
-3. `bash docker_build.sh`
-4. `bash docker_start_auto_gpu.sh`
+2. `bash scripts/prepare_host_models.sh`
+3. `bash scripts/docker_build.sh`
+4. `bash scripts/docker_start_auto_gpu.sh`
 5. `curl /healthz` 检查实例
-6. `docker login && bash docker_push.sh`
+6. `docker login && bash scripts/docker_push.sh`
 
 ## 9. 从下载模型到推送 Hub 的完整命令流程
 
@@ -340,7 +340,7 @@ DOCKERHUB_TAG=v1.0.0
 ### 9.2 用 Docker 下载模型到宿主机绝对路径
 
 ```bash
-bash prepare_host_models.sh
+bash scripts/prepare_host_models.sh
 ```
 
 等价过程如下：
@@ -360,7 +360,7 @@ docker run --rm \
 ### 9.3 构建镜像
 
 ```bash
-bash docker_build.sh
+bash scripts/docker_build.sh
 ```
 
 或直接：
@@ -374,20 +374,20 @@ docker compose -f compose.yaml build
 单实例：
 
 ```bash
-bash docker_start.sh
+bash scripts/docker_start.sh
 ```
 
 多实例：
 
 ```bash
-bash docker_start_auto_gpu.sh
+bash scripts/docker_start_auto_gpu.sh
 ```
 
 ### 9.5 登录并推送 Docker Hub
 
 ```bash
 docker login
-bash docker_push.sh
+bash scripts/docker_push.sh
 ```
 
 如果你不想用脚本，也可以手工执行：
