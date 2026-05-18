@@ -14,6 +14,9 @@ services:
     ports:
       - ${SERVICE_PORT:-18080}:18080
 
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
     environment:
       TZ: ${TZ:-Asia/Shanghai}
 

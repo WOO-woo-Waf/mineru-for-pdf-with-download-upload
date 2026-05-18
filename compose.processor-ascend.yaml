@@ -1,0 +1,57 @@
+services:
+  mineru-processor-ascend:
+    image: ${ASCEND_PROCESSOR_IMAGE_NAME:-mineru-pdf-processor-ascend}:${ASCEND_PROCESSOR_VERSION:-v0.3.0}
+    container_name: ${ASCEND_PROCESSOR_CONTAINER_NAME:-mineru-pdf-processor-ascend}-${ASCEND_PROCESSOR_VERSION:-v0.3.0}
+    restart: unless-stopped
+    privileged: true
+
+    build:
+      context: .
+      dockerfile: docker/processor-ascend/Dockerfile
+      args:
+        MINERU_ASCEND_BASE_IMAGE: ${MINERU_ASCEND_BASE_IMAGE:-mineru:npu-vllm-latest}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}
+
+    ports:
+      - ${ASCEND_PROCESSOR_PORT:-18082}:8000
+
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MINERU_MODEL_SOURCE: ${MINERU_MODEL_SOURCE:-local}
+      MINERU_DEVICE_MODE: ${MINERU_DEVICE_MODE:-npu}
+      MINERU_DEVICE: ${MINERU_DEVICE:-npu}
+      ASCEND_RT_VISIBLE_DEVICES: ${ASCEND_RT_VISIBLE_DEVICES:-0}
+      VLLM_WORKER_MULTIPROC_METHOD: ${VLLM_WORKER_MULTIPROC_METHOD:-spawn}
+      MINERU_PROCESSOR_PARSE_BACKEND: ${ASCEND_PROCESSOR_PARSE_BACKEND:-pipeline}
+      MINERU_PROCESSOR_OPENAI_SERVER_URL: ${ASCEND_PROCESSOR_OPENAI_SERVER_URL:-}
+      MINERU_PROCESSOR_COMMAND_TEMPLATE: ${ASCEND_PROCESSOR_COMMAND_TEMPLATE:-}
+      MINERU_PROCESSOR_TIMEOUT_SECONDS: ${PDF_PROCESSOR_TIMEOUT_SECONDS:-3600}
+      MINERU_DEFAULT_LANG: ${MINERU_DEFAULT_LANG:-ch}
+      MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE:-true}
+      MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE:-true}
+
+    devices:
+      - /dev/davinci0:/dev/davinci0
+      - /dev/davinci_manager:/dev/davinci_manager
+      - /dev/devmm_svm:/dev/devmm_svm
+      - /dev/hisi_hdc:/dev/hisi_hdc
+
+    volumes:
+      - ${MINERU_JOB_WORK_DIR:-./temp/jobs}:/work/jobs
+      - ${ASCEND_PROCESSOR_MODELS_DIR:-./models}:/models:ro
+      - /usr/local/Ascend/driver:/usr/local/Ascend/driver:ro
+
+    cpus: ${ASCEND_PROCESSOR_CPUS_LIMIT:-16}
+    mem_limit: ${ASCEND_PROCESSOR_MEM_LIMIT:-128g}
+    shm_size: ${ASCEND_PROCESSOR_SHM_SIZE:-16g}
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import requests,sys; sys.exit(0 if requests.get('http://127.0.0.1:8000/healthz', timeout=5).status_code == 200 else 1)\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s

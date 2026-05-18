@@ -23,6 +23,38 @@ PDF 处理 Docker 可以有两种来源：
 
 两种来源都通过同一套 `PDF_PROCESSOR_*` 配置接入。
 
+## 三个本地镜像
+
+当前仓库按三个镜像管理：
+
+| 镜像 | Compose | 说明 |
+| --- | --- | --- |
+| `mineru-pdf-callback-service` | `compose.yaml` | 业务编排容器 |
+| `mineru-pdf-processor-official` | `compose.processor-official.yaml` | 通用官方 MinerU 处理容器 wrapper |
+| `mineru-pdf-processor-ascend` | `compose.processor-ascend.yaml` | 昇腾官方 MinerU 处理容器 wrapper |
+
+对应脚本：
+
+```bash
+bash scripts/business_build.sh
+bash scripts/business_start.sh
+bash scripts/business_push.sh
+
+bash scripts/processor_official_build.sh
+bash scripts/processor_official_start.sh
+bash scripts/processor_official_push.sh
+
+bash scripts/processor_ascend_build.sh
+bash scripts/processor_ascend_start.sh
+bash scripts/processor_ascend_push.sh
+```
+
+全部推送：
+
+```bash
+bash scripts/docker_push_all.sh
+```
+
 ## 推荐目录约定
 
 业务服务会在 `JOB_WORK_ROOT` 下为每个任务创建目录：
@@ -45,8 +77,8 @@ PDF 处理 Docker 可以有两种来源：
 
 ```env
 PDF_PROCESSOR_BACKEND=external-http
-PDF_PROCESSOR_ENDPOINT=http://mineru-processor:8000/v1/process
-PDF_PROCESSOR_HEALTH_URL=http://mineru-processor:8000/healthz
+PDF_PROCESSOR_ENDPOINT=http://host.docker.internal:18081/v1/process
+PDF_PROCESSOR_HEALTH_URL=http://host.docker.internal:18081/healthz
 PDF_PROCESSOR_HTTP_MODE=path
 ```
 

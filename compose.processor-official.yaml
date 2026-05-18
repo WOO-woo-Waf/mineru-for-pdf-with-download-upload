@@ -1,0 +1,45 @@
+services:
+  mineru-processor-official:
+    image: ${OFFICIAL_PROCESSOR_IMAGE_NAME:-mineru-pdf-processor-official}:${OFFICIAL_PROCESSOR_VERSION:-v0.3.0}
+    container_name: ${OFFICIAL_PROCESSOR_CONTAINER_NAME:-mineru-pdf-processor-official}-${OFFICIAL_PROCESSOR_VERSION:-v0.3.0}
+    restart: unless-stopped
+
+    build:
+      context: .
+      dockerfile: docker/processor-official/Dockerfile
+      args:
+        MINERU_OFFICIAL_BASE_IMAGE: ${MINERU_OFFICIAL_BASE_IMAGE:-mineru-official:latest}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}
+
+    ports:
+      - ${OFFICIAL_PROCESSOR_PORT:-18081}:8000
+
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MINERU_MODEL_SOURCE: ${MINERU_MODEL_SOURCE:-local}
+      MINERU_PROCESSOR_PARSE_BACKEND: ${OFFICIAL_PROCESSOR_PARSE_BACKEND:-pipeline}
+      MINERU_PROCESSOR_OPENAI_SERVER_URL: ${OFFICIAL_PROCESSOR_OPENAI_SERVER_URL:-}
+      MINERU_PROCESSOR_COMMAND_TEMPLATE: ${OFFICIAL_PROCESSOR_COMMAND_TEMPLATE:-}
+      MINERU_PROCESSOR_TIMEOUT_SECONDS: ${PDF_PROCESSOR_TIMEOUT_SECONDS:-3600}
+      MINERU_DEFAULT_LANG: ${MINERU_DEFAULT_LANG:-ch}
+      MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE:-true}
+      MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE:-true}
+
+    volumes:
+      - ${MINERU_JOB_WORK_DIR:-./temp/jobs}:/work/jobs
+      - ${OFFICIAL_PROCESSOR_MODELS_DIR:-./models}:/models:ro
+
+    cpus: ${OFFICIAL_PROCESSOR_CPUS_LIMIT:-8}
+    mem_limit: ${OFFICIAL_PROCESSOR_MEM_LIMIT:-32g}
+    shm_size: ${OFFICIAL_PROCESSOR_SHM_SIZE:-8g}
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import requests,sys; sys.exit(0 if requests.get('http://127.0.0.1:8000/healthz', timeout=5).status_code == 200 else 1)\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s

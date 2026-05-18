@@ -1,6 +1,6 @@
 # MinerU PDF 业务编排服务
 
-本项目当前分支将业务服务和 PDF 解析能力解耦：业务 Docker 不再加载 MinerU 模型，也不再占用 GPU。它只负责下载 PDF、调用外部 PDF 处理容器、打包结果、上传 OSS/MinIO，并回调业务系统。
+本项目当前分支将业务服务和 PDF 解析能力解耦。仓库内维护三类本地镜像：业务编排镜像、通用官方 MinerU 处理器镜像、昇腾官方 MinerU 处理器镜像。业务 Docker 不再加载 MinerU 模型，也不再占用 GPU，只负责下载 PDF、调用处理容器、打包结果、上传 OSS/MinIO，并回调业务系统。
 
 ## 架构
 
@@ -9,8 +9,8 @@
   -> POST /v1/process(file_url, callback_url)
   -> 业务 Docker 下载 PDF 到 /work/jobs/<job_id>/download
   -> 调用外部 PDF 处理器
-       - 已部署好的官方 Docker/API
-       - 或后续部署在昇腾服务器上的官方 Ascend 镜像服务
+       - processor-official: 通用官方 MinerU Docker wrapper
+       - processor-ascend: 昇腾官方 MinerU Docker wrapper
   -> 处理产物写入 /work/jobs/<job_id>/parse
   -> 业务 Docker 生成 txt、压缩 zip、上传存储
   -> POST callback_url
@@ -20,7 +20,11 @@
 
 - `service/app.py`：业务 API、下载、处理器调用、打包上传、回调。
 - `docker/Dockerfile`：轻量业务镜像，不包含 MinerU、torch、模型文件。
-- `compose.yaml`：只启动业务容器。
+- `docker/processor-official/Dockerfile`：通用官方 MinerU 处理器 wrapper。
+- `docker/processor-ascend/Dockerfile`：昇腾官方 MinerU 处理器 wrapper。
+- `compose.yaml`：业务容器。
+- `compose.processor-official.yaml`：通用官方处理容器。
+- `compose.processor-ascend.yaml`：昇腾处理容器。
 - `scripts/`：构建、启动、发布和测试脚本。
 - `docs/design-architecture/README.md`：设计、部署、集成和调研文档索引。
 - `.env.example`：部署参数模板。
@@ -59,8 +63,8 @@ SERVICE_PORT=18080
 MINERU_JOB_WORK_DIR=./temp/jobs
 
 PDF_PROCESSOR_BACKEND=external-http
-PDF_PROCESSOR_ENDPOINT=http://mineru-processor:8000/v1/process
-PDF_PROCESSOR_HEALTH_URL=http://mineru-processor:8000/healthz
+PDF_PROCESSOR_ENDPOINT=http://host.docker.internal:18081/v1/process
+PDF_PROCESSOR_HEALTH_URL=http://host.docker.internal:18081/healthz
 PDF_PROCESSOR_HTTP_MODE=path
 
 STORAGE_TYPE=aliyun-oss
@@ -73,11 +77,30 @@ ALIYUN_OSS_ACCESS_KEY_SECRET=your-sk
 
 如果外部处理器在另一个 Docker 容器中通过路径处理文件，两个容器需要挂载同一个宿主机任务目录，并且容器内路径保持一致，例如都挂载为 `/work/jobs`。
 
+## 三个镜像
+
+| 镜像 | 作用 | 构建脚本 | 启动脚本 | 推送脚本 |
+| --- | --- | --- | --- | --- |
+| business | 下载、调处理器、打包上传、回调 | `scripts/business_build.sh` | `scripts/business_start.sh` | `scripts/business_push.sh` |
+| processor-official | 通用官方 MinerU 处理器 | `scripts/processor_official_build.sh` | `scripts/processor_official_start.sh` | `scripts/processor_official_push.sh` |
+| processor-ascend | 昇腾官方 MinerU 处理器 | `scripts/processor_ascend_build.sh` | `scripts/processor_ascend_start.sh` | `scripts/processor_ascend_push.sh` |
+
+全部推送：
+
+```bash
+bash scripts/docker_push_all.sh
+```
+
+推送目标由 `.env` 中的 `IMAGE_REPOSITORY_PREFIX` 控制；未设置时使用 `HARBOR_URL/HARBOR_PROJECT`。
+
 ## 启动
 
 ```bash
-bash scripts/docker_build.sh
-bash scripts/docker_start.sh
+bash scripts/processor_official_build.sh
+bash scripts/processor_official_start.sh
+
+bash scripts/business_build.sh
+bash scripts/business_start.sh
 ```
 
 健康检查：
