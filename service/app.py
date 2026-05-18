@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -265,36 +266,40 @@ def _filename_from_url(file_url: str, default_name: str = "input.pdf") -> str:
 
 
 def _ensure_runtime_env() -> None:
-    gpu_id = os.getenv("GPU_ID", "").strip()
-    configured_mode = (os.getenv("MINERU_DEVICE_MODE") or "").strip()
-    configured_device = (os.getenv("MINERU_DEVICE") or "").strip()
-    backend = _parse_backend()
-
-    if gpu_id and backend == "pipeline":
-        target = f"cuda:{gpu_id}"
-        if configured_mode in {"", "cuda"}:
-            os.environ["MINERU_DEVICE_MODE"] = target
-            configured_mode = target
-        if configured_device in {"", "cuda"}:
-            os.environ["MINERU_DEVICE"] = target
-
-    if not configured_mode:
-        preferred = (os.getenv("MINERU_DEVICE") or ("cpu" if backend.endswith("http-client") else "cuda")).strip()
-        os.environ["MINERU_DEVICE_MODE"] = preferred if preferred else "cpu"
-
-    if os.getenv("MINERU_VIRTUAL_VRAM_SIZE") is None:
-        configured = os.getenv("MINERU_VRAM_GB", "").strip()
-        if configured.isdigit():
-            os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = configured
-        else:
-            current_device = os.environ["MINERU_DEVICE_MODE"]
-            os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = "16" if current_device.startswith(("cuda", "npu")) else "1"
-
-    if os.getenv("MINERU_MODEL_SOURCE") is None:
-        os.environ["MINERU_MODEL_SOURCE"] = "local"
-
     if os.getenv("STORAGE_TYPE") is None:
         os.environ["STORAGE_TYPE"] = "aliyun-oss"
+    if _processor_backend() == "local-mineru":
+        gpu_id = os.getenv("GPU_ID", "").strip()
+        configured_mode = (os.getenv("MINERU_DEVICE_MODE") or "").strip()
+        configured_device = (os.getenv("MINERU_DEVICE") or "").strip()
+        backend = _parse_backend()
+
+        if gpu_id and backend == "pipeline":
+            target = f"cuda:{gpu_id}"
+            if configured_mode in {"", "cuda"}:
+                os.environ["MINERU_DEVICE_MODE"] = target
+                configured_mode = target
+            if configured_device in {"", "cuda"}:
+                os.environ["MINERU_DEVICE"] = target
+
+        if not configured_mode:
+            preferred = (os.getenv("MINERU_DEVICE") or ("cpu" if backend.endswith("http-client") else "cuda")).strip()
+            os.environ["MINERU_DEVICE_MODE"] = preferred if preferred else "cpu"
+
+        if os.getenv("MINERU_VIRTUAL_VRAM_SIZE") is None:
+            configured = os.getenv("MINERU_VRAM_GB", "").strip()
+            if configured.isdigit():
+                os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = configured
+            else:
+                current_device = os.environ["MINERU_DEVICE_MODE"]
+                os.environ["MINERU_VIRTUAL_VRAM_SIZE"] = "16" if current_device.startswith(("cuda", "npu")) else "1"
+
+        if os.getenv("MINERU_MODEL_SOURCE") is None:
+            os.environ["MINERU_MODEL_SOURCE"] = "local"
+
+
+def _processor_backend() -> str:
+    return (os.getenv("PDF_PROCESSOR_BACKEND", "external-http").strip() or "external-http").lower()
 
 
 def _parse_backend() -> str:
@@ -324,6 +329,19 @@ def _probe_openai_server(timeout: int = 5) -> tuple[bool, str]:
     return False, "; ".join(errors)
 
 
+def _probe_external_processor(timeout: int = 5) -> tuple[bool, str]:
+    health_url = os.getenv("PDF_PROCESSOR_HEALTH_URL", "").strip()
+    if not health_url:
+        return True, "PDF_PROCESSOR_HEALTH_URL not configured"
+    try:
+        resp = requests.get(health_url, timeout=timeout)
+        if 200 <= resp.status_code < 300:
+            return True, health_url
+        return False, f"{health_url} -> HTTP {resp.status_code}"
+    except Exception as exc:
+        return False, f"{health_url} -> {exc}"
+
+
 def _wait_for_openai_server() -> None:
     if not _backend_uses_openai_server(_parse_backend()):
         return
@@ -339,7 +357,7 @@ def _wait_for_openai_server() -> None:
             return
         logger.info("waiting openai server: {}", detail)
         time.sleep(5)
-    raise RuntimeError(f"等待 MinerU OpenAI sidecar 超时: {_openai_server_url()}")
+    raise RuntimeError(f"等待本地 MinerU OpenAI 服务超时: {_openai_server_url()}")
 def _build_parse_dump_flags(req: ProcessRequest) -> dict[str, bool]:
     return {
         "f_dump_md": True,
@@ -351,6 +369,9 @@ def _build_parse_dump_flags(req: ProcessRequest) -> dict[str, bool]:
 
 
 def _preload_models() -> None:
+    if _processor_backend() != "local-mineru":
+        logger.info("skip model preload for processor_backend={}", _processor_backend())
+        return
     if not _str_to_bool(os.getenv("PRELOAD_MODELS_ON_START", "true"), True):
         return
     backend = _parse_backend()
@@ -377,7 +398,217 @@ def _build_parse_env(lang: str) -> dict[str, str]:
     return env
 
 
-def _parse_pdf(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> Path:
+def _processor_dump_flags(req: ProcessRequest) -> dict[str, bool]:
+    return {
+        "dump_md": True,
+        "dump_middle_json": req.dump_middle_json,
+        "dump_model_output": req.dump_model_output,
+        "dump_orig_pdf": req.dump_orig_pdf,
+        "dump_content_list": req.dump_content_list,
+    }
+
+
+def _find_markdown_artifact(parse_root: Path) -> Path:
+    md_files = [p for p in parse_root.rglob("*") if p.is_file() and p.suffix.lower() in {".md", ".markdown"}]
+    if not md_files:
+        raise RuntimeError("解析完成但未找到 md 文件")
+    selected = max(md_files, key=lambda p: p.stat().st_size)
+    logger.info("parse success: md_file={}, size={} bytes", selected, selected.stat().st_size)
+    return selected
+
+
+def _safe_extract_zip(zip_path: Path, target_dir: Path) -> None:
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_root = target_dir.resolve()
+    with zipfile.ZipFile(zip_path) as archive:
+        for member in archive.infolist():
+            destination = (target_root / member.filename).resolve()
+            try:
+                destination.relative_to(target_root)
+            except ValueError:
+                raise RuntimeError(f"处理器返回 ZIP 包含非法路径: {member.filename}")
+        archive.extractall(target_root)
+
+
+def _copy_tree_contents(source_dir: Path, target_dir: Path) -> None:
+    source_dir = source_dir.resolve()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    if not source_dir.exists() or not source_dir.is_dir():
+        raise RuntimeError(f"处理器结果目录不存在: {source_dir}")
+    for child in source_dir.iterdir():
+        destination = target_dir / child.name
+        if child.is_dir():
+            if destination.exists():
+                shutil.rmtree(destination)
+            shutil.copytree(child, destination)
+        else:
+            shutil.copy2(child, destination)
+
+
+def _download_processor_zip(url: str, parse_root: Path) -> None:
+    timeout = int(os.getenv("PDF_PROCESSOR_FETCH_TIMEOUT_SECONDS", "600"))
+    zip_path = parse_root.parent / "processor-result.zip"
+    logger.info("processor result download begin: url={}, target={}", url, zip_path)
+    resp = requests.get(url, timeout=timeout)
+    if resp.status_code != 200:
+        raise RuntimeError(f"处理器结果下载失败: HTTP {resp.status_code}, body={resp.text[:300]}")
+    zip_path.write_bytes(resp.content)
+    _safe_extract_zip(zip_path, parse_root)
+    logger.info("processor result zip extracted: zip_path={}, output_dir={}", zip_path, parse_root)
+
+
+def _write_processor_files(files: dict[str, Any], parse_root: Path) -> None:
+    for relative_path, content in files.items():
+        destination = (parse_root / relative_path).resolve()
+        try:
+            destination.relative_to(parse_root.resolve())
+        except ValueError:
+            raise RuntimeError(f"处理器返回非法文件路径: {relative_path}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, str):
+            destination.write_text(content, encoding="utf-8")
+        else:
+            raise RuntimeError(f"处理器返回 files 字段不支持的内容类型: {relative_path}")
+
+
+def _handle_processor_json(payload: dict[str, Any], parse_root: Path) -> None:
+    status = str(payload.get("status", "")).lower()
+    if status in {"failed", "error"}:
+        raise RuntimeError(f"PDF 处理器失败: {payload.get('error') or payload}")
+
+    zip_url = payload.get("zip_url") or payload.get("result_url") or payload.get("download_url")
+    if zip_url:
+        _download_processor_zip(str(zip_url), parse_root)
+
+    output_dir = payload.get("output_dir") or payload.get("result_dir")
+    if output_dir:
+        source_dir = Path(str(output_dir))
+        if source_dir.resolve() != parse_root.resolve():
+            _copy_tree_contents(source_dir, parse_root)
+
+    markdown = payload.get("markdown") or payload.get("md_text")
+    if isinstance(markdown, str) and markdown.strip():
+        (parse_root / "result.md").write_text(markdown, encoding="utf-8")
+
+    files = payload.get("files")
+    if isinstance(files, dict):
+        _write_processor_files(files, parse_root)
+
+
+def _poll_processor_result(initial_payload: dict[str, Any], parse_root: Path) -> dict[str, Any]:
+    poll_template = os.getenv("PDF_PROCESSOR_POLL_URL_TEMPLATE", "").strip()
+    task_id = initial_payload.get("task_id") or initial_payload.get("job_id")
+    status = str(initial_payload.get("status", "")).lower()
+    if not poll_template or not task_id or status not in {"queued", "pending", "running", "processing"}:
+        return initial_payload
+
+    timeout = int(os.getenv("PDF_PROCESSOR_TIMEOUT_SECONDS", "3600"))
+    interval = float(os.getenv("PDF_PROCESSOR_POLL_INTERVAL_SECONDS", "5"))
+    deadline = time.time() + timeout
+    last_payload = initial_payload
+    while time.time() < deadline:
+        poll_url = poll_template.format(task_id=task_id, job_id=task_id)
+        resp = requests.get(poll_url, timeout=int(os.getenv("PDF_PROCESSOR_SUBMIT_TIMEOUT_SECONDS", "60")))
+        if resp.status_code >= 400:
+            raise RuntimeError(f"PDF 处理器轮询失败: HTTP {resp.status_code}, body={resp.text[:300]}")
+        last_payload = resp.json()
+        status = str(last_payload.get("status", "")).lower()
+        if status in {"succeeded", "success", "done", "completed", "failed", "error"}:
+            return last_payload
+        time.sleep(interval)
+    raise RuntimeError(f"PDF 处理器轮询超时: task_id={task_id}, last_payload={last_payload}")
+
+
+def _build_processor_payload(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> dict[str, Any]:
+    return {
+        "input_path": str(pdf_path),
+        "file_path": str(pdf_path),
+        "output_dir": str(parse_root),
+        "method": req.method,
+        "lang": lang,
+        "formula_enable": _str_to_bool(os.getenv("MINERU_FORMULA_ENABLE", "true"), True),
+        "table_enable": _str_to_bool(os.getenv("MINERU_TABLE_ENABLE", "true"), True),
+        **_processor_dump_flags(req),
+    }
+
+
+def _run_external_http_processor(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> Path:
+    endpoint = os.getenv("PDF_PROCESSOR_ENDPOINT", "").strip()
+    if not endpoint:
+        raise RuntimeError("PDF_PROCESSOR_BACKEND=external-http 时必须配置 PDF_PROCESSOR_ENDPOINT")
+
+    mode = (os.getenv("PDF_PROCESSOR_HTTP_MODE", "path").strip() or "path").lower()
+    timeout = int(os.getenv("PDF_PROCESSOR_SUBMIT_TIMEOUT_SECONDS", "60"))
+    payload = _build_processor_payload(pdf_path, parse_root, req, lang)
+    logger.info("external http processor begin: endpoint={}, mode={}, payload={}", endpoint, mode, payload)
+
+    if mode == "multipart":
+        with pdf_path.open("rb") as fh:
+            resp = requests.post(endpoint, data={k: str(v) for k, v in payload.items()}, files={"file": (pdf_path.name, fh, "application/pdf")}, timeout=timeout)
+    else:
+        resp = requests.post(endpoint, json=payload, timeout=timeout)
+
+    if resp.status_code >= 400:
+        raise RuntimeError(f"PDF 处理器调用失败: HTTP {resp.status_code}, body={resp.text[:500]}")
+
+    content_type = resp.headers.get("content-type", "").lower()
+    if "application/zip" in content_type or "application/octet-stream" in content_type:
+        zip_path = parse_root.parent / "processor-response.zip"
+        zip_path.write_bytes(resp.content)
+        _safe_extract_zip(zip_path, parse_root)
+        return _find_markdown_artifact(parse_root)
+
+    try:
+        payload = _poll_processor_result(resp.json(), parse_root)
+    except ValueError:
+        text = resp.text.strip()
+        if not text:
+            raise RuntimeError("PDF 处理器返回为空")
+        (parse_root / "result.md").write_text(text, encoding="utf-8")
+        return _find_markdown_artifact(parse_root)
+
+    _handle_processor_json(payload, parse_root)
+    return _find_markdown_artifact(parse_root)
+
+
+def _run_external_command_processor(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> Path:
+    template = os.getenv("PDF_PROCESSOR_COMMAND", "").strip()
+    if not template:
+        raise RuntimeError("PDF_PROCESSOR_BACKEND=external-command 时必须配置 PDF_PROCESSOR_COMMAND")
+    payload = _build_processor_payload(pdf_path, parse_root, req, lang)
+    format_values = {
+        **payload,
+        "input_pdf": str(pdf_path),
+        "input_path": str(pdf_path),
+        "file_path": str(pdf_path),
+        "output_dir": str(parse_root),
+        "method": req.method,
+        "lang": lang,
+    }
+    cmd = template.format(**format_values)
+    logger.info("external command processor begin: command={}", cmd)
+    completed = subprocess.run(
+        cmd,
+        shell=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=int(os.getenv("PDF_PROCESSOR_TIMEOUT_SECONDS", "3600")),
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            "PDF 处理器命令失败: "
+            f"exit={completed.returncode}, stdout_tail={completed.stdout[-2000:]}, stderr_tail={completed.stderr[-2000:]}"
+        )
+    if completed.stdout:
+        logger.info("processor command stdout tail: {}", completed.stdout[-2000:])
+    if completed.stderr:
+        logger.info("processor command stderr tail: {}", completed.stderr[-2000:])
+    return _find_markdown_artifact(parse_root)
+
+
+def _run_local_mineru_processor(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> Path:
     backend = _parse_backend()
     formula_enable = _str_to_bool(os.getenv("MINERU_FORMULA_ENABLE", "true"), True)
     table_enable = _str_to_bool(os.getenv("MINERU_TABLE_ENABLE", "true"), True)
@@ -433,12 +664,19 @@ def _parse_pdf(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str)
     if completed.stderr:
         logger.info("mineru stderr tail: {}", completed.stderr[-2000:])
 
-    md_files = [p for p in parse_root.rglob("*") if p.is_file() and p.suffix.lower() in {".md", ".markdown"}]
-    if not md_files:
-        raise RuntimeError("解析完成但未找到 md 文件")
-    selected = max(md_files, key=lambda p: p.stat().st_size)
-    logger.info("parse success: md_file={}, size={} bytes", selected, selected.stat().st_size)
-    return selected
+    return _find_markdown_artifact(parse_root)
+
+
+def _parse_pdf(pdf_path: Path, parse_root: Path, req: ProcessRequest, lang: str) -> Path:
+    backend = _processor_backend()
+    logger.info("pdf processor dispatch: backend={}, input={}, output_dir={}", backend, pdf_path, parse_root)
+    if backend == "external-http":
+        return _run_external_http_processor(pdf_path, parse_root, req, lang)
+    if backend == "external-command":
+        return _run_external_command_processor(pdf_path, parse_root, req, lang)
+    if backend == "local-mineru":
+        return _run_local_mineru_processor(pdf_path, parse_root, req, lang)
+    raise RuntimeError(f"不支持的 PDF_PROCESSOR_BACKEND: {backend}")
 
 
 def _generate_txt_artifact(md_file: Path) -> Path:
@@ -623,31 +861,45 @@ def _process(job_id: str, req: ProcessRequest) -> None:
 @app.on_event("startup")
 def startup_event() -> None:
     _ensure_runtime_env()
-    backend = _parse_backend()
+    processor_backend = _processor_backend()
+    mineru_backend = _parse_backend()
     logger.info(
-        "runtime ready: gpu_id={}, device={}, raw_device={}, vram={}, source={}, backend={}, openai_server_url={}, vl_model={}",
-        os.getenv("GPU_ID"),
-        os.getenv("MINERU_DEVICE_MODE"),
-        os.getenv("MINERU_DEVICE"),
-        os.getenv("MINERU_VIRTUAL_VRAM_SIZE"),
-        os.getenv("MINERU_MODEL_SOURCE"),
-        backend,
+        "runtime ready: processor_backend={}, processor_endpoint={}, processor_health_url={}, mineru_backend={}, openai_server_url={}",
+        processor_backend,
+        os.getenv("PDF_PROCESSOR_ENDPOINT"),
+        os.getenv("PDF_PROCESSOR_HEALTH_URL"),
+        mineru_backend,
         os.getenv("MINERU_OPENAI_SERVER_URL"),
-        os.getenv("MINERU_VL_MODEL_NAME"),
     )
-    logger.info("model preload begin")
+    if processor_backend == "local-mineru":
+        logger.info(
+            "local mineru runtime: gpu_id={}, device={}, raw_device={}, vram={}, source={}, vl_model={}",
+            os.getenv("GPU_ID"),
+            os.getenv("MINERU_DEVICE_MODE"),
+            os.getenv("MINERU_DEVICE"),
+            os.getenv("MINERU_VIRTUAL_VRAM_SIZE"),
+            os.getenv("MINERU_MODEL_SOURCE"),
+            os.getenv("MINERU_VL_MODEL_NAME"),
+        )
+    logger.info("processor preload begin")
     _preload_models()
-    logger.info("model preload finished")
+    logger.info("processor preload finished")
 
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
-    backend = _parse_backend()
-    if _backend_uses_openai_server(backend):
-        ok, detail = _probe_openai_server(timeout=3)
+    processor_backend = _processor_backend()
+    if processor_backend == "local-mineru":
+        backend = _parse_backend()
+        if _backend_uses_openai_server(backend):
+            ok, detail = _probe_openai_server(timeout=3)
+            if not ok:
+                raise HTTPException(status_code=503, detail=f"local openai server not ready: {detail}")
+    elif processor_backend == "external-http":
+        ok, detail = _probe_external_processor(timeout=3)
         if not ok:
-            raise HTTPException(status_code=503, detail=f"openai sidecar not ready: {detail}")
-    return {"status": "ok", "time": now_iso(), "backend": backend}
+            raise HTTPException(status_code=503, detail=f"external processor not ready: {detail}")
+    return {"status": "ok", "time": now_iso(), "processor_backend": processor_backend}
 
 
 @app.post("/v1/process")

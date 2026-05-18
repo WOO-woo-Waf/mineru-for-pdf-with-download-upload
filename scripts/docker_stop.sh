@@ -7,4 +7,4 @@ cd "$PROJECT_ROOT"
 
 docker compose -f compose.yaml down
 
-echo "GPU 服务已停止"
+echo "业务服务已停止"

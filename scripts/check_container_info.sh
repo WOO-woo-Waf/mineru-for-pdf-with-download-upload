@@ -11,7 +11,7 @@ if [[ -f "$ENV_FILE" ]]; then
   set +a
 fi
 
-CONTAINER_NAME="${1:-${MINERU_GPU_CONTAINER_NAME:-${MINERU_CONTAINER_BASENAME:-mineru-gpu-callback-service}-${MINERU_VERSION:-v0.2.0}}}"
+CONTAINER_NAME="${1:-${MINERU_CONTAINER_BASENAME:-mineru-pdf-callback-service}-${MINERU_VERSION:-v0.3.0}}"
 TAIL_LINES="${TAIL_LINES:-200}"
 
 section() {

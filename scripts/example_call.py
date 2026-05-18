@@ -71,7 +71,7 @@ def run_callback_server(host: str, port: int) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="MinerU GPU 服务调用示例（不自动执行线上任务）")
+    parser = argparse.ArgumentParser(description="MinerU PDF 业务服务调用示例（不自动执行线上任务）")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     run_cb = sub.add_parser("run-callback", help="启动本地回调接收服务")

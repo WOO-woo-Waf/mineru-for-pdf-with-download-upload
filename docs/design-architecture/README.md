@@ -12,6 +12,7 @@
 
 - [Docker 模型资源与 PDF 优化说明](deployment-docker/DOCKER_MODEL_RESOURCE_PDF_OPT_GUIDE.md)
 - [Docker 运行时配置说明](deployment-docker/DOCKER_RUNTIME_CONFIG_GUIDE.md)
+- [外部 PDF 处理器部署与接入](deployment-docker/EXTERNAL_PDF_PROCESSOR_DEPLOYMENT_GUIDE.md)
 - [MinerU VLM 国内部署指南](deployment-docker/MINERU_VLM_CN_DEPLOYMENT_GUIDE.md)
 - [多实例与 DockerHub 运行手册](deployment-docker/MULTI_INSTANCE_AND_DOCKERHUB_RUNBOOK.md)
 - [Pipeline 路径部署说明](deployment-docker/PIPELINE_PATH_DEPLOYMENT_GUIDE.md)
