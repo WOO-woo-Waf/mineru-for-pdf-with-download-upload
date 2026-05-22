@@ -13,6 +13,7 @@
 - [Docker 模型资源与 PDF 优化说明](deployment-docker/DOCKER_MODEL_RESOURCE_PDF_OPT_GUIDE.md)
 - [Docker 运行时配置说明](deployment-docker/DOCKER_RUNTIME_CONFIG_GUIDE.md)
 - [外部 PDF 处理器部署与接入](deployment-docker/EXTERNAL_PDF_PROCESSOR_DEPLOYMENT_GUIDE.md)
+- [甲方纯内网镜像交付方案](deployment-docker/CUSTOMER_OFFLINE_IMAGE_DELIVERY_GUIDE.md)
 - [昇腾服务器直接构建和运行](deployment-docker/ASCEND_SERVER_BUILD_AND_RUN_GUIDE.md)
 - [联网构建服务器到离线昇腾服务器部署包](deployment-docker/BUILDER_TO_OFFLINE_ASCEND_DEPLOY_GUIDE.md)
 - [MinerU VLM 国内部署指南](deployment-docker/MINERU_VLM_CN_DEPLOYMENT_GUIDE.md)

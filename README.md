@@ -112,6 +112,13 @@ bash files/load_deploy_assets_on_server.sh
 
 详细说明见 [联网构建服务器到离线昇腾服务器部署包](docs/design-architecture/deployment-docker/BUILDER_TO_OFFLINE_ASCEND_DEPLOY_GUIDE.md)。
 
+如果是交付给甲方纯内网服务器，最终交付物就是：
+
+- `deploy-assets-<时间>.tar.gz`
+- `deploy-assets-<时间>.tar.gz.sha256`
+
+甲方只需要解包、`docker load`、配置 `.env` 并用 `--no-build` 启动，不需要联网构建。交付说明见 [甲方纯内网镜像交付方案](docs/design-architecture/deployment-docker/CUSTOMER_OFFLINE_IMAGE_DELIVERY_GUIDE.md)。
+
 ## 业务容器 + 昇腾处理容器同机部署
 
 生产优先使用组合 compose，让两个容器在同一个 Docker 网络内联动：

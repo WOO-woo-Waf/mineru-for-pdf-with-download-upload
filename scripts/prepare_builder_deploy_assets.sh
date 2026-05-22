@@ -141,6 +141,55 @@ cp -f scripts/ascend_stack_start.sh "$FILES_DIR/ascend_stack_start.sh"
 cp -f scripts/ascend_stack_stop.sh "$FILES_DIR/ascend_stack_stop.sh"
 cp -f scripts/test_ascend_stack.py "$FILES_DIR/test_ascend_stack.py"
 
+cat > "$FILES_DIR/CUSTOMER_README.md" <<EOF
+# 甲方纯内网服务器导入说明
+
+本交付包已经包含运行所需 Docker 镜像 tar 和部署文件。甲方服务器不需要联网拉镜像，也不需要构建镜像。
+
+## 导入
+
+\`\`\`bash
+cd <解压后的 deploy-assets 目录>
+bash files/load_deploy_assets_on_server.sh
+\`\`\`
+
+## 配置
+
+首次导入后会生成 \`.env\`。请编辑：
+
+\`\`\`env
+MINERU_JOB_WORK_DIR=/data/mineru/jobs
+ASCEND_PROCESSOR_MODELS_DIR=/data/mineru/models
+ASCEND_RT_VISIBLE_DEVICES=0
+
+STORAGE_TYPE=aliyun-oss
+ALIYUN_OSS_ENDPOINT=...
+ALIYUN_OSS_INTERNAL_ENDPOINT=...
+ALIYUN_OSS_BUCKET_NAME=...
+ALIYUN_OSS_ACCESS_KEY_ID=...
+ALIYUN_OSS_ACCESS_KEY_SECRET=...
+\`\`\`
+
+## 启动
+
+\`\`\`bash
+docker compose -f compose.ascend-stack.yaml up -d --no-build
+\`\`\`
+
+## 检查
+
+\`\`\`bash
+curl http://127.0.0.1:18080/healthz
+curl http://127.0.0.1:18082/healthz
+\`\`\`
+
+业务接口仍然是：
+
+- \`POST /v1/process\`
+- \`GET /v1/jobs/{job_id}\`
+- \`GET /healthz\`
+EOF
+
 cat > "$ASSET_ROOT/manifest.json" <<EOF
 {
   "generated_at": "$(date -Iseconds)",
@@ -153,14 +202,24 @@ cat > "$ASSET_ROOT/manifest.json" <<EOF
 }
 EOF
 
+step "write checksums"
+(
+  cd "$ASSET_ROOT"
+  find images files official -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+)
+
 ARCHIVE_PATH="$PROJECT_ROOT/deploy-assets-${TIMESTAMP}.tar.gz"
 step "pack deploy assets: $ARCHIVE_PATH"
 tar -C "$ASSET_ROOT" -czf "$ARCHIVE_PATH" .
+
+step "write archive checksum"
+sha256sum "$ARCHIVE_PATH" > "${ARCHIVE_PATH}.sha256"
 
 echo
 echo "[DONE] deploy assets generated"
 echo "directory: $ASSET_ROOT"
 echo "archive  : $ARCHIVE_PATH"
+echo "checksum : ${ARCHIVE_PATH}.sha256"
 echo
 echo "copy to offline Ascend server, then run:"
 echo "  mkdir -p deploy-assets && tar -xzf $(basename "$ARCHIVE_PATH") -C deploy-assets"

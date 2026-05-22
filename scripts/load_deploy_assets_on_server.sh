@@ -15,6 +15,11 @@ if [[ ! -d "$IMAGES_DIR" ]]; then
   exit 1
 fi
 
+if [[ -f "$ASSET_ROOT/SHA256SUMS" ]] && command -v sha256sum >/dev/null 2>&1; then
+  echo "[STEP] 校验交付包文件 SHA256"
+  (cd "$ASSET_ROOT" && sha256sum -c SHA256SUMS)
+fi
+
 echo "[STEP] 加载镜像 tar"
 shopt -s nullglob
 image_files=("$IMAGES_DIR"/*.tar)
@@ -31,6 +36,7 @@ echo "[STEP] 准备部署文件"
 if [[ -d "$FILES_DIR" ]]; then
   cp -f "$FILES_DIR"/compose*.yaml .
   cp -f "$FILES_DIR"/README.md . 2>/dev/null || true
+  cp -f "$FILES_DIR"/CUSTOMER_README.md . 2>/dev/null || true
   cp -f "$FILES_DIR"/test_ascend_stack.py . 2>/dev/null || true
   cp -f "$FILES_DIR"/ascend_stack_start.sh . 2>/dev/null || true
   cp -f "$FILES_DIR"/ascend_stack_stop.sh . 2>/dev/null || true
