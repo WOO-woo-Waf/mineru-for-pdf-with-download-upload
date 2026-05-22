@@ -1,0 +1,140 @@
+services:
+  mineru-pdf-callback-service:
+    image: ${MINERU_IMAGE_NAME:-mineru-pdf-callback-service}:${MINERU_VERSION:-v0.3.0}
+    container_name: ${MINERU_CONTAINER_BASENAME:-mineru-pdf-callback-service}-${MINERU_VERSION:-v0.3.0}
+    restart: unless-stopped
+
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.10-slim-bookworm}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}
+
+    depends_on:
+      mineru-processor-ascend:
+        condition: service_healthy
+
+    ports:
+      - ${SERVICE_PORT:-18080}:18080
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+
+      PDF_PROCESSOR_BACKEND: external-http
+      PDF_PROCESSOR_ENDPOINT: http://mineru-processor-ascend:8000/v1/process
+      PDF_PROCESSOR_HEALTH_URL: http://mineru-processor-ascend:8000/healthz
+      PDF_PROCESSOR_HTTP_MODE: path
+      PDF_PROCESSOR_SUBMIT_TIMEOUT_SECONDS: ${PDF_PROCESSOR_SUBMIT_TIMEOUT_SECONDS:-60}
+      PDF_PROCESSOR_FETCH_TIMEOUT_SECONDS: ${PDF_PROCESSOR_FETCH_TIMEOUT_SECONDS:-600}
+      PDF_PROCESSOR_TIMEOUT_SECONDS: ${PDF_PROCESSOR_TIMEOUT_SECONDS:-3600}
+      PDF_PROCESSOR_POLL_INTERVAL_SECONDS: ${PDF_PROCESSOR_POLL_INTERVAL_SECONDS:-5}
+
+      MINERU_DEFAULT_LANG: ${MINERU_DEFAULT_LANG:-ch}
+      MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE:-true}
+      MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE:-true}
+
+      STORAGE_TYPE: ${STORAGE_TYPE:-aliyun-oss}
+      STORAGE_TENANT_ID: ${STORAGE_TENANT_ID:-0}
+      STORAGE_USER_ID: ${STORAGE_USER_ID:-}
+
+      ALIYUN_OSS_ENDPOINT: ${ALIYUN_OSS_ENDPOINT:-}
+      ALIYUN_OSS_INTERNAL_ENDPOINT: ${ALIYUN_OSS_INTERNAL_ENDPOINT:-}
+      ALIYUN_OSS_BUCKET_NAME: ${ALIYUN_OSS_BUCKET_NAME:-}
+      ALIYUN_OSS_ACCESS_KEY_ID: ${ALIYUN_OSS_ACCESS_KEY_ID:-}
+      ALIYUN_OSS_ACCESS_KEY_SECRET: ${ALIYUN_OSS_ACCESS_KEY_SECRET:-}
+      ALIYUN_OSS_REGION: ${ALIYUN_OSS_REGION:-cn-beijing}
+      ALIYUN_OSS_TENANT_PATH_PREFIX: ${ALIYUN_OSS_TENANT_PATH_PREFIX:-tenant/}
+      ALIYUN_OSS_SIGNED_URL_EXPIRE: ${ALIYUN_OSS_SIGNED_URL_EXPIRE:-86400}
+
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+      MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_TENANT_PATH_PREFIX: ${MINIO_TENANT_PATH_PREFIX:-tenant/}
+      MINIO_SECURE: ${MINIO_SECURE:-false}
+      MINIO_PRESIGNED_URL_EXPIRATION: ${MINIO_PRESIGNED_URL_EXPIRATION:-3600}
+
+      CALLBACK_TIMEOUT_SECONDS: ${CALLBACK_TIMEOUT_SECONDS:-10}
+      CALLBACK_RETRIES: ${CALLBACK_RETRIES:-3}
+      DOWNLOAD_TIMEOUT_SECONDS: ${DOWNLOAD_TIMEOUT_SECONDS:-180}
+      JOB_WORK_ROOT: /work/jobs
+
+    volumes:
+      - ${MINERU_JOB_WORK_DIR:-./temp/jobs}:/work/jobs
+
+    cpus: ${HOST_CPUS_LIMIT:-4}
+    mem_limit: ${HOST_MEM_LIMIT:-8g}
+    shm_size: ${SHM_SIZE:-1g}
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import requests,sys; sys.exit(0 if requests.get('http://127.0.0.1:18080/healthz', timeout=5).status_code == 200 else 1)\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  mineru-processor-ascend:
+    image: ${ASCEND_PROCESSOR_IMAGE_NAME:-mineru-pdf-processor-ascend}:${ASCEND_PROCESSOR_VERSION:-v0.3.0}
+    container_name: ${ASCEND_PROCESSOR_CONTAINER_NAME:-mineru-pdf-processor-ascend}-${ASCEND_PROCESSOR_VERSION:-v0.3.0}
+    restart: unless-stopped
+    privileged: true
+
+    build:
+      context: .
+      dockerfile: docker/processor-ascend/Dockerfile
+      args:
+        MINERU_ASCEND_BASE_IMAGE: ${MINERU_ASCEND_BASE_IMAGE:-mineru:npu-vllm-latest}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}
+
+    ports:
+      - ${ASCEND_PROCESSOR_PORT:-18082}:8000
+
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MINERU_MODEL_SOURCE: ${MINERU_MODEL_SOURCE:-local}
+      MINERU_DEVICE_MODE: ${MINERU_DEVICE_MODE:-npu}
+      MINERU_DEVICE: ${MINERU_DEVICE:-npu}
+      ASCEND_RT_VISIBLE_DEVICES: ${ASCEND_RT_VISIBLE_DEVICES:-0}
+      VLLM_WORKER_MULTIPROC_METHOD: ${VLLM_WORKER_MULTIPROC_METHOD:-spawn}
+      MINERU_PROCESSOR_PARSE_BACKEND: ${ASCEND_PROCESSOR_PARSE_BACKEND:-pipeline}
+      MINERU_PROCESSOR_OPENAI_SERVER_URL: ${ASCEND_PROCESSOR_OPENAI_SERVER_URL:-}
+      MINERU_PROCESSOR_COMMAND_TEMPLATE: ${ASCEND_PROCESSOR_COMMAND_TEMPLATE:-}
+      MINERU_PROCESSOR_TIMEOUT_SECONDS: ${PDF_PROCESSOR_TIMEOUT_SECONDS:-3600}
+      MINERU_DEFAULT_LANG: ${MINERU_DEFAULT_LANG:-ch}
+      MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE:-true}
+      MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE:-true}
+
+    devices:
+      - /dev/davinci0:/dev/davinci0
+      - /dev/davinci_manager:/dev/davinci_manager
+      - /dev/devmm_svm:/dev/devmm_svm
+      - /dev/hisi_hdc:/dev/hisi_hdc
+
+    volumes:
+      - ${MINERU_JOB_WORK_DIR:-./temp/jobs}:/work/jobs
+      - ${ASCEND_PROCESSOR_MODELS_DIR:-./models}:/models:ro
+      - /usr/local/Ascend/driver:/usr/local/Ascend/driver:ro
+
+    cpus: ${ASCEND_PROCESSOR_CPUS_LIMIT:-16}
+    mem_limit: ${ASCEND_PROCESSOR_MEM_LIMIT:-128g}
+    shm_size: ${ASCEND_PROCESSOR_SHM_SIZE:-16g}
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import requests,sys; sys.exit(0 if requests.get('http://127.0.0.1:8000/healthz', timeout=5).status_code == 200 else 1)\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s

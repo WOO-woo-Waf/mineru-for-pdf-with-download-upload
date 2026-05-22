@@ -93,6 +93,66 @@ bash scripts/docker_push_all.sh
 
 推送目标由 `.env` 中的 `IMAGE_REPOSITORY_PREFIX` 控制；未设置时使用 `HARBOR_URL/HARBOR_PROJECT`。
 
+## 业务容器 + 昇腾处理容器同机部署
+
+生产优先使用组合 compose，让两个容器在同一个 Docker 网络内联动：
+
+```bash
+bash scripts/ascend_stack_build.sh
+bash scripts/ascend_stack_start.sh
+```
+
+组合文件是 `compose.ascend-stack.yaml`，包含：
+
+- `mineru-pdf-callback-service`：对外提供原业务接口。
+- `mineru-processor-ascend`：对内提供 PDF 处理接口。
+
+外部业务方接口保持不变：
+
+- `GET /healthz`
+- `POST /v1/process`
+- `GET /v1/jobs/{job_id}`
+
+容器内联动方式：
+
+```text
+业务容器 /v1/process
+  -> 下载 file_url 到 /work/jobs/<job_id>/download
+  -> POST http://mineru-processor-ascend:8000/v1/process
+  -> 昇腾处理容器读取 /work/jobs/<job_id>/download/input.pdf
+  -> 昇腾处理容器写入 /work/jobs/<job_id>/parse
+  -> 业务容器压缩 /work/jobs/<job_id>/parse
+  -> 上传 OSS/MinIO
+  -> 回调 callback_url
+```
+
+两个容器共享同一个宿主机目录：
+
+```env
+MINERU_JOB_WORK_DIR=./temp/jobs
+```
+
+停止：
+
+```bash
+bash scripts/ascend_stack_stop.sh
+```
+
+联动测试脚本：
+
+```bash
+python3 scripts/test_ascend_stack.py \
+  --local-pdf ./sample.pdf \
+  --pdf-url "https://example.com/sample.pdf" \
+  --download-result
+```
+
+测试分三段：
+
+- 检查业务容器和昇腾处理容器 `/healthz`。
+- 用 `--local-pdf` 直测昇腾处理容器 `/v1/process`。
+- 用 `--pdf-url` 按原业务接口 `/v1/process` 跑完整链路并等待回调。
+
 ## 启动
 
 ```bash
