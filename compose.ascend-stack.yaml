@@ -105,6 +105,7 @@ services:
       MINERU_DEVICE: ${MINERU_DEVICE:-npu}
       ASCEND_RT_VISIBLE_DEVICES: ${ASCEND_RT_VISIBLE_DEVICES:-0}
       VLLM_WORKER_MULTIPROC_METHOD: ${VLLM_WORKER_MULTIPROC_METHOD:-spawn}
+      MINERU_LMDEPLOY_DEVICE: ${MINERU_LMDEPLOY_DEVICE:-ascend}
       MINERU_PROCESSOR_PARSE_BACKEND: ${ASCEND_PROCESSOR_PARSE_BACKEND:-pipeline}
       MINERU_PROCESSOR_OPENAI_SERVER_URL: ${ASCEND_PROCESSOR_OPENAI_SERVER_URL:-}
       MINERU_PROCESSOR_COMMAND_TEMPLATE: ${ASCEND_PROCESSOR_COMMAND_TEMPLATE:-}
@@ -122,6 +123,9 @@ services:
     volumes:
       - ${MINERU_JOB_WORK_DIR:-./temp/jobs}:/work/jobs
       - ${ASCEND_PROCESSOR_MODELS_DIR:-./models}:/models:ro
+      - /var/log/npu:/usr/slog
+      - /usr/local/dcmi:/usr/local/dcmi:ro
+      - /usr/local/bin/npu-smi:/usr/local/bin/npu-smi:ro
       - /usr/local/Ascend/driver:/usr/local/Ascend/driver:ro
 
     cpus: ${ASCEND_PROCESSOR_CPUS_LIMIT:-16}

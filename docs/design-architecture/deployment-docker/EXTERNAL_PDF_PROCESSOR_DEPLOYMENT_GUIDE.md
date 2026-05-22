@@ -76,7 +76,7 @@ bash scripts/docker_push_all.sh
 两容器部署在同一台昇腾服务器时，推荐使用组合 compose：
 
 ```bash
-bash scripts/ascend_stack_build.sh
+bash scripts/ascend_stack_build_on_server.sh
 bash scripts/ascend_stack_start.sh
 ```
 
@@ -86,6 +86,13 @@ bash scripts/ascend_stack_start.sh
 
 - `mineru-pdf-callback-service`：业务编排容器，对外暴露原接口 `:18080`。
 - `mineru-processor-ascend`：昇腾处理容器，对外暴露调试端口 `:18082`，业务容器内部通过 Docker 服务名访问 `http://mineru-processor-ascend:8000`。
+
+`ascend_stack_build_on_server.sh` 的构建顺序是：
+
+1. 下载或复用 MinerU 官方 Ascend `npu.Dockerfile`。
+2. 构建官方 Ascend 基础镜像 `mineru:npu-vllm-latest`。
+3. 构建业务编排镜像。
+4. 构建本仓库的昇腾处理器 wrapper 镜像。
 
 核心联动配置：
 

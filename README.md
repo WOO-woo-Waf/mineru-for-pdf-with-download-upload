@@ -117,7 +117,7 @@ bash files/load_deploy_assets_on_server.sh
 生产优先使用组合 compose，让两个容器在同一个 Docker 网络内联动：
 
 ```bash
-bash scripts/ascend_stack_build.sh
+bash scripts/ascend_stack_build_on_server.sh
 bash scripts/ascend_stack_start.sh
 ```
 
@@ -125,6 +125,8 @@ bash scripts/ascend_stack_start.sh
 
 - `mineru-pdf-callback-service`：对外提供原业务接口。
 - `mineru-processor-ascend`：对内提供 PDF 处理接口。
+
+`ascend_stack_build_on_server.sh` 会先按 MinerU 官方 `docker/china/npu.Dockerfile` 构建 `mineru:npu-vllm-latest`，再构建本仓库的业务镜像和昇腾处理器 wrapper。如果服务器已经提前构建过 `mineru:npu-vllm-latest`，脚本会复用已有镜像。
 
 外部业务方接口保持不变：
 
