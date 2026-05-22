@@ -93,6 +93,25 @@ bash scripts/docker_push_all.sh
 
 推送目标由 `.env` 中的 `IMAGE_REPOSITORY_PREFIX` 控制；未设置时使用 `HARBOR_URL/HARBOR_PROJECT`。
 
+## 联网构建服务器准备离线部署包
+
+你的本地电脑不需要安装 Docker。先在一台可联网、可安装 Docker、但不需要昇腾卡的构建服务器上生成离线包：
+
+```bash
+PLATFORM=linux/arm64 bash scripts/prepare_builder_deploy_assets.sh
+```
+
+脚本会下载 MinerU 官方 Ascend Dockerfile，构建业务镜像和昇腾处理器镜像，导出 Docker tar，并生成 `deploy-assets-<时间>.tar.gz`。你可以把这个包下载到本地电脑，再上传到离线昇腾服务器。
+
+```bash
+mkdir -p deploy-assets
+tar -xzf deploy-assets-<时间>.tar.gz -C deploy-assets
+cd deploy-assets
+bash files/load_deploy_assets_on_server.sh
+```
+
+详细说明见 [联网构建服务器到离线昇腾服务器部署包](docs/design-architecture/deployment-docker/BUILDER_TO_OFFLINE_ASCEND_DEPLOY_GUIDE.md)。
+
 ## 业务容器 + 昇腾处理容器同机部署
 
 生产优先使用组合 compose，让两个容器在同一个 Docker 网络内联动：
